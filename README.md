@@ -1,5 +1,8 @@
 # Polyguard
 
+[![npm version](https://img.shields.io/npm/v/polyglot-code-guard.svg)](https://www.npmjs.com/package/polyglot-code-guard)
+[![PyPI](https://img.shields.io/pypi/v/polyglot-code-guard.svg)](https://pypi.org/project/polyglot-code-guard/)
+
 **Fail-closed verification for AI-generated code across multiple programming languages.**
 
 Polyguard discovers supported project types, checks for a test suite, runs the relevant build/test commands, and returns a one-word verdict by default. A passing command exit code is not enough: Polyguard also requires a positive test-success summary from a recognized runner output format.
