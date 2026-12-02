@@ -714,8 +714,8 @@ def _cargo_workspace_member_roots(root: Path, files: list[Path]) -> set[Path]:
             if not isinstance(pattern, str) or ".." in Path(pattern).parts:
                 continue
             try:
-                matches = manifest.parent.glob(pattern)
-            except (OSError, ValueError):
+                matches = list(manifest.parent.glob(pattern))
+            except (OSError, ValueError, RuntimeError):
                 continue
             for candidate in matches:
                 candidate = candidate.resolve()
@@ -740,8 +740,8 @@ def _npm_workspace_roots(root: Path, files: list[Path]) -> set[Path]:
             if not isinstance(pattern, str) or ".." in Path(pattern).parts:
                 continue
             try:
-                matches = package_file.parent.glob(pattern)
-            except (OSError, ValueError):
+                matches = list(package_file.parent.glob(pattern))
+            except (OSError, ValueError, RuntimeError):
                 continue
             for candidate in matches:
                 candidate = candidate.resolve()
@@ -1056,11 +1056,11 @@ def _has_skipped_test_output(language: str, output: str) -> bool:
             r"\bTest(?:\s+Case)?\b[^\r\n]*\bskipped\b",
         ],
         "c": [
-            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s+\*{3}(?:Skipped|Not Run)\b",
+            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s*\*{3}(?:Skipped|Not Run)\b",
             r"(?im)^\s*The following tests did not run:\s*$",
         ],
         "cpp": [
-            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s+\*{3}(?:Skipped|Not Run)\b",
+            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s*\*{3}(?:Skipped|Not Run)\b",
             r"(?im)^\s*The following tests did not run:\s*$",
         ],
     }
@@ -1541,10 +1541,12 @@ def _run_command(
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        # A descendant released with the process tree can keep the inherited
+        # pipe open. Closing the pipe under a blocked reader hangs on Windows,
+        # so a stuck daemon reader is abandoned until the descendant exits.
         reader.join(timeout=10)
-        if reader.is_alive() and process.stdout is not None:
+        if not reader.is_alive() and process.stdout is not None:
             process.stdout.close()
-            reader.join(timeout=1)
         output = output_tail.decode("utf-8", errors="replace")
         raise subprocess.TimeoutExpired(command, timeout, output=output) from exc
 
@@ -1563,6 +1565,18 @@ def run_checks(
     root: Path,
     timeout: int = 120,
     config_path: str | Path | None = None,
+) -> dict:
+    """Run project checks; an unexpected verifier crash fails closed with a report."""
+    try:
+        return _run_checks(root, timeout=timeout, config_path=config_path)
+    except Exception as exc:  # Fail closed instead of crashing without a report.
+        return _failure_report(f"Verifier crashed: {type(exc).__name__}: {exc}", "project")
+
+
+def _run_checks(
+    root: Path,
+    timeout: int,
+    config_path: str | Path | None,
 ) -> dict:
     root = root.expanduser().resolve()
     if timeout < 1:

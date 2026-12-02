@@ -492,6 +492,17 @@ def test_cargo_and_npm_workspace_glob_errors_are_skipped(tmp_path, monkeypatch):
     assert runner._npm_workspace_roots(tmp_path, [package]) == set()
 
 
+def test_cargo_and_npm_workspace_absolute_patterns_are_skipped(tmp_path):
+    pattern = str(tmp_path.parent / "*")
+    cargo = tmp_path / "Cargo.toml"
+    cargo.write_text(f"[workspace]\nmembers = ['{pattern}']\n", encoding="utf-8")
+    package = tmp_path / "package.json"
+    package.write_text(json.dumps({"workspaces": [pattern]}), encoding="utf-8")
+    root = tmp_path.resolve()
+    assert runner._cargo_workspace_member_roots(tmp_path, [cargo]) <= {root}
+    assert runner._npm_workspace_roots(tmp_path, [package]) <= {root}
+
+
 def test_cargo_and_npm_workspaces_reject_symlink_members_outside_root(tmp_path, monkeypatch):
     external = tmp_path.parent / (tmp_path.name + "-external")
     external.mkdir()
@@ -658,7 +669,7 @@ def test_run_command_raises_when_output_reader_fails(monkeypatch, tmp_path):
         runner._run_command(["fake"], cwd=tmp_path, timeout=1)
 
 
-def test_run_command_timeout_kills_and_closes_stuck_reader(monkeypatch, tmp_path):
+def test_run_command_timeout_kills_process_and_abandons_stuck_reader(monkeypatch, tmp_path):
     class Output:
         closed = False
 
@@ -706,6 +717,49 @@ def test_run_command_timeout_kills_and_closes_stuck_reader(monkeypatch, tmp_path
     with pytest.raises(subprocess.TimeoutExpired):
         runner._run_command(["fake"], cwd=tmp_path, timeout=1)
     assert process.killed
+    assert not process.stdout.closed
+
+
+def test_run_command_timeout_closes_pipe_when_reader_finished(monkeypatch, tmp_path):
+    class Output:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    class FakeProcess:
+        pid = 6
+        stdout = Output()
+        returncode = -9
+
+        def __init__(self):
+            self.wait_calls = 0
+
+        def wait(self, timeout=None):
+            self.wait_calls += 1
+            if self.wait_calls == 1:
+                raise subprocess.TimeoutExpired("fake", timeout)
+            return -9
+
+    class FinishedThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+        def join(self, timeout=None):
+            pass
+
+        def is_alive(self):
+            return False
+
+    process = FakeProcess()
+    monkeypatch.setattr(runner.subprocess, "Popen", lambda *a, **k: process)
+    monkeypatch.setattr(runner, "Thread", FinishedThread)
+    monkeypatch.setattr(runner, "_terminate_process_tree", lambda p: None)
+    with pytest.raises(subprocess.TimeoutExpired):
+        runner._run_command(["fake"], cwd=tmp_path, timeout=1)
     assert process.stdout.closed
 
 

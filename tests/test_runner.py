@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import sys
 
 import pytest
@@ -380,19 +381,28 @@ def test_ctest_evidence_requires_real_passed_test_records() -> None:
     assert _execution_evidence("cpp", skipped_only)[0] is None
 
     mixed = (
-        "1/2 Test #1: passed_test ... Passed 0.00 sec\n"
-        "2/2 Test #2: skipped_test ... ***Skipped 0.00 sec\n"
-        "100% tests passed, 0 tests failed out of 2"
+        "1/2 Test #1: pass_test ........................   Passed    0.05 sec\n"
+        "2/2 Test #2: skip_test ........................***Skipped   0.41 sec\n"
+        "100% tests passed, 0 tests failed out of 2\n"
+        "The following tests did not run:\n"
+        "\t  2 - skip_test (Skipped)"
     )
     assert _execution_evidence("c", mixed)[0] is None
     assert _execution_evidence("cpp", mixed)[0] is None
+    mixed_without_summary = (
+        "1/2 Test #1: pass_test ........................   Passed    0.05 sec\n"
+        "2/2 Test #2: skip_test ........................***Skipped   0.41 sec\n"
+        "100% tests passed, 0 tests failed out of 2"
+    )
+    assert _execution_evidence("c", mixed_without_summary)[0] is None
+    assert _execution_evidence("cpp", mixed_without_summary)[0] is None
     verbose_mixed = (
         "Start 1: passing_test\n"
         "1: Test command: /build/test_math\n"
-        "1/2 Test #1: passing_test ... Passed 0.00 sec\n"
+        "1/2 Test #1: passing_test ...   Passed    0.00 sec\n"
         "Start 2: skipped_test\n"
         "2: Test command: /build/test_math\n"
-        "2/2 Test #2: skipped_test ... ***Skipped 0.00 sec\n"
+        "2/2 Test #2: skipped_test ...***Skipped   0.00 sec\n"
     )
     assert _ctest_language_evidence("c", verbose_mixed, [], Path.cwd())[0] is None
     assert _ctest_language_evidence("cpp", verbose_mixed, [], Path.cwd())[0] is None
@@ -754,6 +764,16 @@ def test_custom_success_patterns_cannot_manufacture_pass(tmp_path: Path) -> None
     assert "success_patterns is no longer supported" in report["results"][0]["reason"]
 
 
+def test_shipped_example_config_loads() -> None:
+    import polyguard.runner as runner
+
+    example = Path(__file__).resolve().parents[1] / ".polyguard.example.toml"
+    required, checks = runner._load_config(Path.cwd(), example)
+    assert required == {"python"}
+    assert checks["python"].commands[0][:2] == ["python3", "-m"]
+    assert checks["python"].test_patterns == ["tests/test_*.py", "tests/**/*.py"]
+
+
 def test_custom_command_failure_is_fail(tmp_path: Path) -> None:
     (tmp_path / "app.py").write_text("print('app')\n", encoding="utf-8")
     tests_dir = tmp_path / "custom-tests"
@@ -832,6 +852,21 @@ def test_no_supported_language_fails_closed(tmp_path: Path) -> None:
     assert run_checks(tmp_path)["status"] == "FAIL"
 
 
+def test_verifier_crash_fails_closed_with_a_report(tmp_path: Path, monkeypatch) -> None:
+    import polyguard.runner as runner
+
+    (tmp_path / "app.py").write_text("print('app')\n", encoding="utf-8")
+
+    def exploding_discovery(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(runner, "_discover_project_units", exploding_discovery)
+    report = run_checks(tmp_path)
+    assert report["status"] == "FAIL"
+    assert report["results"][0]["language"] == "project"
+    assert "Verifier crashed: RuntimeError: boom" in report["results"][0]["reason"]
+
+
 def test_timeout_validation_fails_closed(tmp_path: Path) -> None:
     report = run_checks(tmp_path, timeout=0)
     assert report["status"] == "FAIL"
@@ -854,6 +889,39 @@ def test_command_output_capture_is_bounded_and_keeps_the_tail(tmp_path: Path) ->
     normalized_output = completed.stdout.replace("\r\n", "\n")
     assert normalized_output.endswith("\nFINAL-OUTPUT-MARKER\n")
     assert "FINAL-OUTPUT-MARKER" in normalized_output
+
+
+def test_timeout_returns_when_a_descendant_keeps_the_output_pipe_open(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+    import time
+
+    import polyguard.runner as runner
+
+    pid_file = tmp_path / "descendant.pid"
+    descendant_script = "import time; time.sleep(60)"
+    parent_script = (
+        "import subprocess, sys; "
+        "child = subprocess.Popen([sys.executable, '-c', sys.argv[2]]); "
+        "open(sys.argv[1], 'w', encoding='utf-8').write(str(child.pid)); "
+        "sys.exit(0)"
+    )
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        runner._run_command(
+            [sys.executable, "-c", parent_script, str(pid_file), descendant_script],
+            cwd=tmp_path,
+            timeout=1,
+        )
+    assert time.monotonic() - started < 30
+    descendant_pid = int(pid_file.read_text(encoding="utf-8"))
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/PID", str(descendant_pid), "/T", "/F"],
+            capture_output=True,
+            check=False,
+        )
 
 
 def test_windows_timeout_uses_taskkill_process_tree(monkeypatch) -> None:
