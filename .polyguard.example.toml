@@ -12,7 +12,3 @@ commands = [
 ]
 # At least one matching file must exist before commands are run.
 test_patterns = ["tests/test_*.py", "tests/**/*.py"]
-
-# Optional custom-output parser. This pattern requires a positive pytest pass count.
-# Custom patterns are trusted project configuration, not independent proof.
-success_patterns = ['(?m)^([0-9]+) passed']

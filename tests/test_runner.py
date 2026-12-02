@@ -755,6 +755,16 @@ def test_custom_success_patterns_cannot_manufacture_pass(tmp_path: Path) -> None
     assert "success_patterns is no longer supported" in report["results"][0]["reason"]
 
 
+def test_shipped_example_config_loads() -> None:
+    import polyguard.runner as runner
+
+    example = Path(__file__).resolve().parents[1] / ".polyguard.example.toml"
+    required, checks = runner._load_config(Path.cwd(), example)
+    assert required == {"python"}
+    assert checks["python"].commands[0][:2] == ["python3", "-m"]
+    assert checks["python"].test_patterns == ["tests/test_*.py", "tests/**/*.py"]
+
+
 def test_custom_command_failure_is_fail(tmp_path: Path) -> None:
     (tmp_path / "app.py").write_text("print('app')\n", encoding="utf-8")
     tests_dir = tmp_path / "custom-tests"
