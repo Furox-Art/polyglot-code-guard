@@ -720,6 +720,49 @@ def test_run_command_timeout_kills_process_and_abandons_stuck_reader(monkeypatch
     assert not process.stdout.closed
 
 
+def test_run_command_timeout_closes_pipe_when_reader_finished(monkeypatch, tmp_path):
+    class Output:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    class FakeProcess:
+        pid = 6
+        stdout = Output()
+        returncode = -9
+
+        def __init__(self):
+            self.wait_calls = 0
+
+        def wait(self, timeout=None):
+            self.wait_calls += 1
+            if self.wait_calls == 1:
+                raise subprocess.TimeoutExpired("fake", timeout)
+            return -9
+
+    class FinishedThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+        def join(self, timeout=None):
+            pass
+
+        def is_alive(self):
+            return False
+
+    process = FakeProcess()
+    monkeypatch.setattr(runner.subprocess, "Popen", lambda *a, **k: process)
+    monkeypatch.setattr(runner, "Thread", FinishedThread)
+    monkeypatch.setattr(runner, "_terminate_process_tree", lambda p: None)
+    with pytest.raises(subprocess.TimeoutExpired):
+        runner._run_command(["fake"], cwd=tmp_path, timeout=1)
+    assert process.stdout.closed
+
+
 def _python_project(root):
     (root / "app.py").write_text("def add(a,b): return a+b\n", encoding="utf-8")
     tests = root / "tests"
