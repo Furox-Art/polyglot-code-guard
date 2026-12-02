@@ -492,6 +492,17 @@ def test_cargo_and_npm_workspace_glob_errors_are_skipped(tmp_path, monkeypatch):
     assert runner._npm_workspace_roots(tmp_path, [package]) == set()
 
 
+def test_cargo_and_npm_workspace_absolute_patterns_are_skipped(tmp_path):
+    pattern = str(tmp_path.parent / "*")
+    cargo = tmp_path / "Cargo.toml"
+    cargo.write_text(f"[workspace]\nmembers = ['{pattern}']\n", encoding="utf-8")
+    package = tmp_path / "package.json"
+    package.write_text(json.dumps({"workspaces": [pattern]}), encoding="utf-8")
+    root = tmp_path.resolve()
+    assert runner._cargo_workspace_member_roots(tmp_path, [cargo]) <= {root}
+    assert runner._npm_workspace_roots(tmp_path, [package]) <= {root}
+
+
 def test_cargo_and_npm_workspaces_reject_symlink_members_outside_root(tmp_path, monkeypatch):
     external = tmp_path.parent / (tmp_path.name + "-external")
     external.mkdir()

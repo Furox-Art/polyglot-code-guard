@@ -714,8 +714,8 @@ def _cargo_workspace_member_roots(root: Path, files: list[Path]) -> set[Path]:
             if not isinstance(pattern, str) or ".." in Path(pattern).parts:
                 continue
             try:
-                matches = manifest.parent.glob(pattern)
-            except (OSError, ValueError):
+                matches = list(manifest.parent.glob(pattern))
+            except (OSError, ValueError, RuntimeError):
                 continue
             for candidate in matches:
                 candidate = candidate.resolve()
@@ -740,8 +740,8 @@ def _npm_workspace_roots(root: Path, files: list[Path]) -> set[Path]:
             if not isinstance(pattern, str) or ".." in Path(pattern).parts:
                 continue
             try:
-                matches = package_file.parent.glob(pattern)
-            except (OSError, ValueError):
+                matches = list(package_file.parent.glob(pattern))
+            except (OSError, ValueError, RuntimeError):
                 continue
             for candidate in matches:
                 candidate = candidate.resolve()
