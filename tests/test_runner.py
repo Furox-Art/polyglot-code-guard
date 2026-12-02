@@ -852,6 +852,21 @@ def test_no_supported_language_fails_closed(tmp_path: Path) -> None:
     assert run_checks(tmp_path)["status"] == "FAIL"
 
 
+def test_verifier_crash_fails_closed_with_a_report(tmp_path: Path, monkeypatch) -> None:
+    import polyguard.runner as runner
+
+    (tmp_path / "app.py").write_text("print('app')\n", encoding="utf-8")
+
+    def exploding_discovery(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(runner, "_discover_project_units", exploding_discovery)
+    report = run_checks(tmp_path)
+    assert report["status"] == "FAIL"
+    assert report["results"][0]["language"] == "project"
+    assert "Verifier crashed: RuntimeError: boom" in report["results"][0]["reason"]
+
+
 def test_timeout_validation_fails_closed(tmp_path: Path) -> None:
     report = run_checks(tmp_path, timeout=0)
     assert report["status"] == "FAIL"

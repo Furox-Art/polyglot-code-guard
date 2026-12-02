@@ -1566,6 +1566,18 @@ def run_checks(
     timeout: int = 120,
     config_path: str | Path | None = None,
 ) -> dict:
+    """Run project checks; an unexpected verifier crash fails closed with a report."""
+    try:
+        return _run_checks(root, timeout=timeout, config_path=config_path)
+    except Exception as exc:  # Fail closed instead of crashing without a report.
+        return _failure_report(f"Verifier crashed: {type(exc).__name__}: {exc}", "project")
+
+
+def _run_checks(
+    root: Path,
+    timeout: int,
+    config_path: str | Path | None,
+) -> dict:
     root = root.expanduser().resolve()
     if timeout < 1:
         return _failure_report("Timeout must be at least 1 second.")
