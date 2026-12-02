@@ -658,7 +658,7 @@ def test_run_command_raises_when_output_reader_fails(monkeypatch, tmp_path):
         runner._run_command(["fake"], cwd=tmp_path, timeout=1)
 
 
-def test_run_command_timeout_kills_and_closes_stuck_reader(monkeypatch, tmp_path):
+def test_run_command_timeout_kills_process_and_abandons_stuck_reader(monkeypatch, tmp_path):
     class Output:
         closed = False
 
@@ -706,7 +706,7 @@ def test_run_command_timeout_kills_and_closes_stuck_reader(monkeypatch, tmp_path
     with pytest.raises(subprocess.TimeoutExpired):
         runner._run_command(["fake"], cwd=tmp_path, timeout=1)
     assert process.killed
-    assert process.stdout.closed
+    assert not process.stdout.closed
 
 
 def _python_project(root):

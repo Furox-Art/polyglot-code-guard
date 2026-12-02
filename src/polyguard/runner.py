@@ -1541,10 +1541,12 @@ def _run_command(
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        # A descendant released with the process tree can keep the inherited
+        # pipe open. Closing the pipe under a blocked reader hangs on Windows,
+        # so a stuck daemon reader is abandoned until the descendant exits.
         reader.join(timeout=10)
-        if reader.is_alive() and process.stdout is not None:
+        if not reader.is_alive() and process.stdout is not None:
             process.stdout.close()
-            reader.join(timeout=1)
         output = output_tail.decode("utf-8", errors="replace")
         raise subprocess.TimeoutExpired(command, timeout, output=output) from exc
 

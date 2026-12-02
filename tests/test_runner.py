@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import sys
 
 import pytest
@@ -854,6 +855,39 @@ def test_command_output_capture_is_bounded_and_keeps_the_tail(tmp_path: Path) ->
     normalized_output = completed.stdout.replace("\r\n", "\n")
     assert normalized_output.endswith("\nFINAL-OUTPUT-MARKER\n")
     assert "FINAL-OUTPUT-MARKER" in normalized_output
+
+
+def test_timeout_returns_when_a_descendant_keeps_the_output_pipe_open(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+    import time
+
+    import polyguard.runner as runner
+
+    pid_file = tmp_path / "descendant.pid"
+    descendant_script = "import time; time.sleep(60)"
+    parent_script = (
+        "import subprocess, sys; "
+        "child = subprocess.Popen([sys.executable, '-c', sys.argv[2]]); "
+        "open(sys.argv[1], 'w', encoding='utf-8').write(str(child.pid)); "
+        "sys.exit(0)"
+    )
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        runner._run_command(
+            [sys.executable, "-c", parent_script, str(pid_file), descendant_script],
+            cwd=tmp_path,
+            timeout=1,
+        )
+    assert time.monotonic() - started < 30
+    descendant_pid = int(pid_file.read_text(encoding="utf-8"))
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/PID", str(descendant_pid), "/T", "/F"],
+            capture_output=True,
+            check=False,
+        )
 
 
 def test_windows_timeout_uses_taskkill_process_tree(monkeypatch) -> None:
