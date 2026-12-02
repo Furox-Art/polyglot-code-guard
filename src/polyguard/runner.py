@@ -1056,11 +1056,11 @@ def _has_skipped_test_output(language: str, output: str) -> bool:
             r"\bTest(?:\s+Case)?\b[^\r\n]*\bskipped\b",
         ],
         "c": [
-            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s+\*{3}(?:Skipped|Not Run)\b",
+            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s*\*{3}(?:Skipped|Not Run)\b",
             r"(?im)^\s*The following tests did not run:\s*$",
         ],
         "cpp": [
-            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s+\*{3}(?:Skipped|Not Run)\b",
+            r"(?im)^\s*\d+/\d+\s+Test\s+#\d+:.*\.{3,}\s*\*{3}(?:Skipped|Not Run)\b",
             r"(?im)^\s*The following tests did not run:\s*$",
         ],
     }

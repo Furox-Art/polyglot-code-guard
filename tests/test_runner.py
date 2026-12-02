@@ -381,19 +381,28 @@ def test_ctest_evidence_requires_real_passed_test_records() -> None:
     assert _execution_evidence("cpp", skipped_only)[0] is None
 
     mixed = (
-        "1/2 Test #1: passed_test ... Passed 0.00 sec\n"
-        "2/2 Test #2: skipped_test ... ***Skipped 0.00 sec\n"
-        "100% tests passed, 0 tests failed out of 2"
+        "1/2 Test #1: pass_test ........................   Passed    0.05 sec\n"
+        "2/2 Test #2: skip_test ........................***Skipped   0.41 sec\n"
+        "100% tests passed, 0 tests failed out of 2\n"
+        "The following tests did not run:\n"
+        "\t  2 - skip_test (Skipped)"
     )
     assert _execution_evidence("c", mixed)[0] is None
     assert _execution_evidence("cpp", mixed)[0] is None
+    mixed_without_summary = (
+        "1/2 Test #1: pass_test ........................   Passed    0.05 sec\n"
+        "2/2 Test #2: skip_test ........................***Skipped   0.41 sec\n"
+        "100% tests passed, 0 tests failed out of 2"
+    )
+    assert _execution_evidence("c", mixed_without_summary)[0] is None
+    assert _execution_evidence("cpp", mixed_without_summary)[0] is None
     verbose_mixed = (
         "Start 1: passing_test\n"
         "1: Test command: /build/test_math\n"
-        "1/2 Test #1: passing_test ... Passed 0.00 sec\n"
+        "1/2 Test #1: passing_test ...   Passed    0.00 sec\n"
         "Start 2: skipped_test\n"
         "2: Test command: /build/test_math\n"
-        "2/2 Test #2: skipped_test ... ***Skipped 0.00 sec\n"
+        "2/2 Test #2: skipped_test ...***Skipped   0.00 sec\n"
     )
     assert _ctest_language_evidence("c", verbose_mixed, [], Path.cwd())[0] is None
     assert _ctest_language_evidence("cpp", verbose_mixed, [], Path.cwd())[0] is None
