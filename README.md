@@ -9,39 +9,49 @@ Polyguard discovers supported project types, checks for a test suite, runs the r
 
 ## Install
 
-\`\`\`bash
+Python CLI:
+
+```bash
 python -m pip install --upgrade polyglot-code-guard
-\`\`\`
+```
+
+npm wrapper (Node.js): the npm package is a thin wrapper that launches the Python CLI, so the matching `polyglot-code-guard` Python package is also required (Python 3.11+).
+
+```bash
+npm install -g polyglot-code-guard
+```
+
+If the wrapper cannot detect a suitable Python interpreter automatically, set `POLYGUARD_PYTHON` to the Python executable that has the matching package installed.
 
 ## Run
 
 From the target repository:
 
-\`\`\`bash
+```bash
 polyguard verify
-\`\`\`
+```
 
 Default output:
 
-\`\`\`text
+```text
 PASS
-\`\`\`
+```
 
 or:
 
-\`\`\`text
+```text
 FAIL
-\`\`\`
+```
 
 Diagnostics and automation:
 
-\`\`\`bash
+```bash
 polyguard verify --details
 polyguard verify --json
 polyguard verify --path ./my-project --timeout 180
 polyguard verify --config ./ci/polyguard.toml
 polyguard --version
-\`\`\`
+```
 
 Exit code is **0** for PASS and **1** for FAIL. Missing tests, missing toolchains, invalid configuration, a build/test failure, timeout, or missing positive test-execution evidence returns FAIL. On timeout, Polyguard terminates the command's process group/tree to avoid leaving test-runner descendants behind. Captured output is streamed and limited to the final 256 KiB per command.
 
@@ -49,9 +59,9 @@ Exit code is **0** for PASS and **1** for FAIL. Missing tests, missing toolchain
 
 | Language | Default build/test plan | Positive execution evidence |
 | --- | --- | --- |
-| Python | \`compileall\`, then \`pytest -q\` | Pytest passed-test summary |
-| Rust | \`cargo test --all-targets\` | Cargo test-result summary |
-| Go | \`go test -json ./...\` | Passing test events in JSON stream |
+| Python | `compileall`, then `pytest -q` | Pytest passed-test summary |
+| Rust | `cargo test --all-targets` | Cargo test-result summary |
+| Go | `go test -json ./...` | Passing test events in JSON stream |
 | JavaScript / TypeScript | Direct Vitest/Jest/Mocha/TAP CLI when declared, otherwise `node --test --test-reporter=junit <absolute discovered test-file paths>`; TypeScript also runs `tsc --noEmit` when configured | Node fallback: JUnit testcase records cross-checked against a pre-execution snapshot; only that explicit file list runs; missing-name records and file-path collisions fail closed; declared runners: recognized runner summary |
 | Java | Maven `clean test` or Gradle `clean test` | Parsed Surefire/Gradle JUnit XML; at least one pass, zero failures |
 | C# | dotnet test with a Polyguard TRX prefix | Parsed TRX counters; at least one pass, zero failures |
@@ -76,9 +86,9 @@ Only projects explicitly declared as Maven modules, Gradle includes, Cargo membe
 
 ## Configure custom test commands
 
-For non-standard project layouts or test runners, create \`.polyguard.toml\` in the project root or pass one with \`--config\`.
+For non-standard project layouts or test runners, create `.polyguard.toml` in the project root or pass one with `--config`.
 
-\`\`\`toml
+```toml
 [project]
 languages = ["python"]
 
@@ -88,13 +98,13 @@ commands = [
   ["python3", "-m", "pytest", "-q"],
 ]
 test_patterns = ["tests/test_*.py", "tests/**/*.py"]
-\`\`\`
+```
 
 Configuration fields:
-- \`commands\`: non-empty argument arrays. Commands are launched without a shell.
-- \`test_patterns\`: at least one matching file must exist inside the project root.
+- `commands`: non-empty argument arrays. Commands are launched without a shell.
+- `test_patterns`: at least one matching file must exist inside the project root.
 
-**Evidence boundary:** custom \`success_patterns\` are rejected. An arbitrary output regex can be satisfied by a dummy command and cannot establish that tests executed. Custom commands may execute for diagnostics, but they cannot establish PASS: their stdout and generated reports are not trusted execution evidence. PASS requires the exact built-in command plan for the detected language project. A custom command adapter is not currently supported.
+**Evidence boundary:** custom `success_patterns` are rejected. An arbitrary output regex can be satisfied by a dummy command and cannot establish that tests executed. Custom commands may execute for diagnostics, but they cannot establish PASS: their stdout and generated reports are not trusted execution evidence. PASS requires the exact built-in command plan for the detected language project. A custom command adapter is not currently supported.
 
 ## Test evidence and verdict rules
 
@@ -111,20 +121,20 @@ A zero-test run, an all-skipped suite, an output with no recognized success summ
 
 The repository includes disposable real-project fixtures for all eleven supported language identifiers, including real Java/JUnit, C#/.NET, PHP/PHPUnit, and SwiftPM/Swift Testing projects. The suite also covers mixed-language and native-workspace monorepos. Run:
 
-\`\`\`bash
+```bash
 python -m pip install -e ".[test]"
 python -m pytest -q
-\`\`\`
+```
 
 Integration fixtures are created in temporary directories and run through Polyguard's actual project discovery and command execution path. All required local toolchains must be installed; missing toolchains make the corresponding integration tests fail rather than skip. The repository-wide pytest hook also fails the session if any test is skipped. The native-integration CI job verifies toolchain availability and runs the complete fixture suite. The CI workflow also runs runner tests on Linux, Windows, and macOS, plus a dedicated SwiftPM fixture on macOS.
 
 ## AI coding-agent skill
 
-The repository includes \`SKILL.md\`, also shipped in the installed package. Agents should run:
+The repository includes `SKILL.md`, also shipped in the installed package. Agents should run:
 
-\`\`\`bash
+```bash
 polyguard verify --path . --details
-\`\`\`
+```
 
 Agents must not report successful verification unless the command exits 0 and returns PASS. They must not delete, skip, or weaken tests to manufacture a passing result.
 
@@ -140,21 +150,23 @@ Automatic language discovery is conservative. Custom frameworks can be configure
 
 The CI unit-test gate requires **100% line and branch coverage** of Polyguard's own Python implementation. This measures Polyguard's code, not the test coverage of projects it verifies.
 
-\`\`\`bash
+```bash
 python -m pip install -e ".[test]"
 python -m pytest -q
 python -m pytest -q --cov=polyguard --cov-branch --cov-report=term-missing --cov-fail-under=100
 python -m build
 python -m twine check dist/*
-\`\`\`
+```
 
 ## Publishing
 
 GitHub Actions builds the distributions and publishes with PyPI Trusted Publishing. Configure the PyPI publisher for:
-- Owner: \`Furox-Art\`
-- Repository: \`polyglot-code-guard\`
-- Workflow: \`publish.yml\`
-- Environment: \`pypi\`
+- Owner: `Furox-Art`
+- Repository: `polyglot-code-guard`
+- Workflow: `publish.yml`
+- Environment: `pypi`
+
+Stable GitHub Releases (prereleases excluded) also publish the npm wrapper automatically through `.github/workflows/npm-publish.yml`, using npm Trusted Publishing (OIDC, environment `npm`, no tokens). The release tag must be `v<version>` and match both `pyproject.toml` and `package.json`, which are kept in lockstep.
 
 ## npm command
 
