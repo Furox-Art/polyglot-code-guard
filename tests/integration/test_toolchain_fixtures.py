@@ -431,3 +431,111 @@ def test_extended_language_fixture_detection(tmp_path: Path, language: str) -> N
     assert len(plans) == 1
     assert plans[0][0] == language
     assert plans[0][1]
+
+
+def _rust_crate(root: Path, name: str, failing: bool = False) -> None:
+    _write(root, "Cargo.toml", f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n')
+    assertion = (
+        'assert_eq!(2 + 3, 99, "POLYGUARD_EXPECTED_ASSERTION_FAILURE");'
+        if failing
+        else "assert_eq!(2 + 3, 5);"
+    )
+    _write(
+        root, "src/lib.rs",
+        f"#[cfg(test)] mod tests {{ #[test] fn addition_works() {{ {assertion} }} }}\n",
+    )
+
+
+def test_cargo_workspace_exclude_matches_cargo_metadata(tmp_path: Path) -> None:
+    """workspace.exclude must follow Cargo: the excluded crate is not a member."""
+    _require_toolchains(["rust"])
+    _write(
+        tmp_path, "Cargo.toml",
+        '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/bad"]\nresolver = "2"\n',
+    )
+    _rust_crate(tmp_path / "crates" / "good", "good")
+    _rust_crate(tmp_path / "crates" / "bad", "bad", failing=True)
+
+    metadata = subprocess.run(
+        ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+        cwd=tmp_path, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        timeout=240, check=False,
+    )
+    assert metadata.returncode == 0, metadata.stdout
+    data = json.loads(metadata.stdout)
+    manifest_dirs = {
+        package["id"]: Path(package["manifest_path"]).resolve().parent
+        for package in data["packages"]
+    }
+    cargo_members = {manifest_dirs[member] for member in data["workspace_members"]}
+    good = (tmp_path / "crates" / "good").resolve()
+    bad = (tmp_path / "crates" / "bad").resolve()
+    assert cargo_members == {good}, metadata.stdout
+    assert bad not in cargo_members
+
+    from polyguard.runner import _cargo_workspace_member_roots, _project_files
+
+    assert _cargo_workspace_member_roots(tmp_path, _project_files(tmp_path)) == cargo_members
+
+    report = run_checks(tmp_path, timeout=240)
+    assert report["status"] == "FAIL", json.dumps(report, indent=2)
+    by_root = {Path(item["project_root"]).resolve(): item for item in report["results"]}
+    # The real member runs once through the workspace command; only the excluded
+    # crate becomes an independently executed package.
+    assert set(by_root) == {tmp_path.resolve(), bad}, json.dumps(report, indent=2)
+    assert by_root[tmp_path.resolve()]["status"] == "PASS", json.dumps(report, indent=2)
+    assert by_root[bad]["status"] == "FAIL"
+    assert by_root[bad]["exit_code"] not in (0, None)
+    assert "POLYGUARD_EXPECTED_ASSERTION_FAILURE" in by_root[bad]["output"]
+
+
+def _node_junit_fixture(root: Path, case_count: int, skip: bool = False) -> None:
+    _write(root, "package.json", '{"name":"polyguard-node-large-fixture","version":"1.0.0"}\n')
+    padding = "x" * 60
+    options = ", { skip: true }" if skip else ""
+    lines = ["const test = require('node:test');"]
+    for index in range(case_count):
+        name = f"case {index:05d} padding {padding}"
+        lines.append(
+            f"test('{name}'{options}, () => {{ if (1 + 1 !== 2) throw new Error('bad'); }});"
+        )
+    _write(root, "tests/large.test.js", "\n".join(lines) + "\n")
+
+
+def test_node_large_junit_report_passes_from_full_capture(tmp_path: Path) -> None:
+    """A valid JUnit report larger than the 12000-character display tail must PASS."""
+    _require_toolchains(["javascript"])
+    _node_junit_fixture(tmp_path, 120)
+
+    report = run_checks(tmp_path, timeout=240)
+    assert report["status"] == "PASS", json.dumps(report, indent=2)
+    result = report["results"][0]
+    assert result["tests_passed"] == 120, json.dumps(report, indent=2)
+    assert result["execution_evidence"]
+    # Display output remains the 12000-character tail; only evidence sees the full capture.
+    assert len(result["output"]) == 12000
+    assert "<?xml" not in result["output"]
+
+
+def test_node_junit_report_truncated_by_capture_bound_fails_closed(tmp_path: Path) -> None:
+    """A report larger than the bounded capture loses its prologue and must FAIL."""
+    _require_toolchains(["javascript"])
+    _node_junit_fixture(tmp_path, 3000)
+
+    report = run_checks(tmp_path, timeout=240)
+    assert report["status"] == "FAIL", json.dumps(report, indent=2)
+    result = report["results"][0]
+    assert result["exit_code"] == 0, json.dumps(report, indent=2)
+    assert result["tests_passed"] is None
+    assert "truncated" in result["execution_evidence"].lower()
+
+
+def test_node_skipped_only_report_fails_closed(tmp_path: Path) -> None:
+    _require_toolchains(["javascript"])
+    _node_junit_fixture(tmp_path, 3, skip=True)
+
+    report = run_checks(tmp_path, timeout=240)
+    assert report["status"] == "FAIL", json.dumps(report, indent=2)
+    result = report["results"][0]
+    assert result["exit_code"] == 0, json.dumps(report, indent=2)
+    assert result["tests_passed"] is None

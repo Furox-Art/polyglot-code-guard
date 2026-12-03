@@ -698,6 +698,30 @@ def _maven_module_roots(root: Path, files: list[Path]) -> set[Path]:
     return module_roots
 
 
+# Cargo expands a `workspace.members` entry with the glob crate when it contains
+# any of these characters; `workspace.exclude` is only applied to those
+# glob-expanded entries.
+CARGO_GLOB_CHARACTERS = frozenset("*?[")
+
+
+def _cargo_workspace_excluded_paths(manifest: Path, workspace: object) -> list[Path]:
+    """Resolve `workspace.exclude` the way Cargo does: literal paths, never globs.
+
+    Cargo compares each glob-expanded member's manifest path against these paths
+    component-wise, so an excluded directory removes every package beneath it
+    while an exclude entry that is not a real path removes nothing. A `..`
+    component is never normalized away and therefore never matches a member.
+    """
+    excludes = workspace.get("exclude", []) if isinstance(workspace, dict) else []
+    if not isinstance(excludes, list):
+        return []
+    return [
+        manifest.parent / pattern
+        for pattern in excludes
+        if isinstance(pattern, str) and ".." not in Path(pattern).parts
+    ]
+
+
 def _cargo_workspace_member_roots(root: Path, files: list[Path]) -> set[Path]:
     member_roots: set[Path] = set()
     manifests = (path for path in files if path.name.lower() == "cargo.toml")
@@ -710,6 +734,7 @@ def _cargo_workspace_member_roots(root: Path, files: list[Path]) -> set[Path]:
         members = workspace.get("members", []) if isinstance(workspace, dict) else []
         if not isinstance(members, list):
             continue
+        excluded_paths = _cargo_workspace_excluded_paths(manifest, workspace)
         for pattern in members:
             if not isinstance(pattern, str) or ".." in Path(pattern).parts:
                 continue
@@ -717,9 +742,17 @@ def _cargo_workspace_member_roots(root: Path, files: list[Path]) -> set[Path]:
                 matches = list(manifest.parent.glob(pattern))
             except (OSError, ValueError, RuntimeError):
                 continue
+            # An explicitly listed member path stays a member even when it is
+            # also named in `workspace.exclude`; only glob expansion is filtered.
+            glob_expanded = not CARGO_GLOB_CHARACTERS.isdisjoint(pattern)
             for candidate in matches:
                 candidate = candidate.resolve()
                 if _is_within(candidate, root.resolve()) and (candidate / "Cargo.toml").is_file():
+                    if glob_expanded and any(
+                        _is_within(candidate / "Cargo.toml", excluded)
+                        for excluded in excluded_paths
+                    ):
+                        continue
                     member_roots.add(candidate)
     return member_roots
 
@@ -1076,7 +1109,9 @@ def _javascript_junit_evidence(
     node_test_files: set[str],
 ) -> tuple[int | None, str]:
     """Count actual Node test cases, not the file-level pass emitted for empty suites."""
-    xml_start = output.index("<?xml")
+    xml_start = output.find("<?xml")
+    if xml_start < 0:
+        return None, "Node test runner did not emit a JUnit XML prologue."
     try:
         document = ET.fromstring(output[xml_start:])
     except ET.ParseError as exc:
@@ -1135,8 +1170,14 @@ def _execution_evidence(
     node_test_files: set[str] | None = None,
 ) -> tuple[int | None, str]:
     """Parse a positive successful-test count from a built-in runner summary."""
-    if language == "javascript" and "<?xml" in output:
-        return _javascript_junit_evidence(output, project_root, node_test_files or set())
+    if language == "javascript":
+        if "<?xml" in output:
+            return _javascript_junit_evidence(output, project_root, node_test_files or set())
+        if "<testsuite" in output or "</testsuite" in output:
+            # The bounded capture keeps only the tail of the run, so a JUnit
+            # report larger than the bound arrives without its <?xml prologue.
+            # Text summaries inside the surviving fragment cannot prove a pass.
+            return None, "Node JUnit XML report was truncated; its <?xml prologue is missing."
     if language != "go" and _has_skipped_test_output(language, output):
         return None, f"{language} runner reported skipped, pending, or ignored tests."
     if language == "go":
@@ -1652,6 +1693,9 @@ def _run_checks(
         started = time.monotonic()
         last_code: int | None = 0
         output_parts: list[str] = []
+        # Display output stays a 12000-character tail; evidence is parsed from
+        # the full bounded capture so a long report cannot lose its proof.
+        evidence_parts: list[str] = []
         js_runner_evidence: list[tuple[str, int, str]] = []
         failure_reason = ""
         for command in commands:
@@ -1676,6 +1720,7 @@ def _run_checks(
                 last_code = completed.returncode
                 if completed.stdout:
                     output_parts.append(completed.stdout[-12000:])
+                    evidence_parts.append(completed.stdout)
                 if last_code != 0:
                     failure_reason = f"Command failed with exit code {last_code}: {' '.join(command)}"
                     break
@@ -1714,6 +1759,7 @@ def _run_checks(
 
         elapsed = time.monotonic() - started
         combined_output = "\n".join(output_parts)[-12000:]
+        combined_evidence = "\n".join(evidence_parts)
         passed = last_code == 0 and not failure_reason
         if passed and custom_commands:
             passed = False
@@ -1756,12 +1802,12 @@ def _run_checks(
                     )
                 elif language in {"c", "cpp"}:
                     tests_passed, execution_evidence = _ctest_language_evidence(
-                        language, combined_output, unit_files, unit.root
+                        language, combined_evidence, unit_files, unit.root
                     )
                 else:
                     tests_passed, execution_evidence = _execution_evidence(
                         language,
-                        combined_output,
+                        combined_evidence,
                         unit.root,
                         node_test_files,
                     )

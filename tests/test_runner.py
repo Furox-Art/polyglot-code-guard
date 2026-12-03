@@ -576,6 +576,107 @@ def test_javascript_node_junit_rejects_invalid_and_skipped_reports(tmp_path: Pat
     assert _execution_evidence("javascript", whitespace_name, tmp_path)[0] is None
 
 
+def test_javascript_truncated_junit_report_fails_closed(tmp_path: Path) -> None:
+    """A capture that lost its prologue or its tail can never prove a passing run."""
+    from polyguard.runner import _javascript_junit_evidence
+
+    head_truncated = '<testcase name="case 1"/>\n</testsuites>'
+    passed, reason = _execution_evidence("javascript", head_truncated, tmp_path)
+    assert passed is None
+    assert "truncated" in reason.lower()
+
+    # An opening <testsuite> element without a prologue is equally untrusted.
+    opened_suite = '<testsuite name="suite"><testcase name="case 1"/></testsuite>'
+    assert _execution_evidence("javascript", opened_suite, tmp_path)[0] is None
+
+    # The parser reports a missing prologue instead of raising ValueError.
+    assert _javascript_junit_evidence("<testsuites/>", tmp_path, set())[0] is None
+
+    # A cut-off document is invalid XML, never a pass.
+    cut_off = '<?xml version="1.0"?><testsuites><testcase name="case 1"/>'
+    assert _execution_evidence("javascript", cut_off, tmp_path)[0] is None
+
+    # Empty output still fails closed.
+    assert _execution_evidence("javascript", "", tmp_path)[0] is None
+
+
+def _large_node_junit_report(case_count: int) -> str:
+    cases = "".join(
+        f'<testcase name="case {index:05d} padding {"x" * 60}" time="0.01" classname="test"/>'
+        for index in range(case_count)
+    )
+    return f'<?xml version="1.0" encoding="utf-8"?><testsuites>{cases}</testsuites>'
+
+
+def _node_project(root: Path) -> None:
+    (root / "package.json").write_text('{"name":"polyguard-large","version":"1.0.0"}\n', encoding="utf-8")
+    test_file = root / "tests" / "large.test.js"
+    test_file.parent.mkdir(parents=True, exist_ok=True)
+    test_file.write_text(
+        "const test = require('node:test');\ntest('works', () => {});\n", encoding="utf-8"
+    )
+
+
+def test_javascript_evidence_is_parsed_from_the_full_capture(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+    import polyguard.runner as runner
+
+    _node_project(tmp_path)
+    report_xml = _large_node_junit_report(120)
+    assert len(report_xml) > 12000
+
+    monkeypatch.setattr(
+        runner, "_run_command",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=report_xml),
+    )
+    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
+    report = runner.run_checks(tmp_path)
+
+    assert report["status"] == "PASS", report
+    result = report["results"][0]
+    assert result["tests_passed"] == 120
+    # Display output stays the 12000-character tail; only evidence sees the full capture.
+    assert len(result["output"]) == 12000
+    assert "<?xml" not in result["output"]
+
+
+def test_javascript_empty_runner_output_fails_closed(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+    import polyguard.runner as runner
+
+    _node_project(tmp_path)
+    monkeypatch.setattr(
+        runner, "_run_command",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=""),
+    )
+    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
+    report = runner.run_checks(tmp_path)
+
+    assert report["status"] == "FAIL", report
+    assert report["results"][0]["tests_passed"] is None
+
+
+def test_javascript_skipped_only_runner_output_fails_closed(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+    import polyguard.runner as runner
+
+    _node_project(tmp_path)
+    skipped_only = (
+        '<?xml version="1.0" encoding="utf-8"?><testsuites>'
+        '<testcase name="case 1"><skipped type="skipped"/></testcase></testsuites>'
+    )
+    monkeypatch.setattr(
+        runner, "_run_command",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=skipped_only),
+    )
+    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
+    report = runner.run_checks(tmp_path)
+
+    assert report["status"] == "FAIL", report
+    assert report["results"][0]["tests_passed"] is None
+    assert "skipped" in report["results"][0]["execution_evidence"].lower()
+
+
 @pytest.mark.parametrize(
     ("runner_name", "output"),
     [
@@ -1510,6 +1611,94 @@ def test_cargo_workspace_runs_once_from_workspace_root(tmp_path: Path, monkeypat
     assert Path(report["results"][0]["project_root"]) == tmp_path
     assert len(calls) == 1
     assert "--workspace" in calls[0][0]
+
+
+def _cargo_workspace_fixture(root: Path, manifest: str) -> None:
+    (root / "Cargo.toml").write_text(manifest, encoding="utf-8")
+    for name in ("good", "bad"):
+        crate = root / "crates" / name
+        (crate / "src").mkdir(parents=True, exist_ok=True)
+        (crate / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n',
+            encoding="utf-8",
+        )
+        (crate / "src" / "lib.rs").write_text(
+            "#[cfg(test)] mod tests { #[test] fn works() {} }\n", encoding="utf-8"
+        )
+
+
+@pytest.mark.parametrize(
+    ("manifest", "expected"),
+    [
+        # Cargo removes a glob-expanded member named in workspace.exclude.
+        ('[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/bad"]\n', {"good"}),
+        # An explicitly listed member path stays a member even when excluded.
+        (
+            '[workspace]\nmembers = ["crates/good", "crates/bad"]\nexclude = ["crates/bad"]\n',
+            {"good", "bad"},
+        ),
+        # exclude entries are literal paths, never globs.
+        ('[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/b*"]\n', {"good", "bad"}),
+        # An excluded directory removes every package beneath it.
+        ('[workspace]\nmembers = ["crates/*"]\nexclude = ["crates"]\n', set()),
+        # A ".." component is never normalized away, so it removes nothing.
+        (
+            '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/bad/../bad"]\n',
+            {"good", "bad"},
+        ),
+        # Non-string exclude entries are ignored; valid entries still apply.
+        ('[workspace]\nmembers = ["crates/*"]\nexclude = [1, "crates/bad"]\n', {"good"}),
+        # A non-list exclude value declares no exclusions.
+        ('[workspace]\nmembers = ["crates/*"]\nexclude = "crates/bad"\n', {"good", "bad"}),
+        # A non-table workspace declares no members at all.
+        ('workspace = "not-a-table"\n', set()),
+    ],
+)
+def test_cargo_workspace_exclude_follows_cargo_semantics(
+    tmp_path: Path, manifest: str, expected: set[str]
+) -> None:
+    import polyguard.runner as runner
+
+    _cargo_workspace_fixture(tmp_path, manifest)
+    members = runner._cargo_workspace_member_roots(tmp_path, runner._project_files(tmp_path))
+    assert {path.name for path in members} == expected
+
+
+def test_cargo_excluded_crate_is_tested_as_an_independent_package(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+    import polyguard.runner as runner
+
+    _cargo_workspace_fixture(
+        tmp_path, '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/bad"]\nresolver = "2"\n'
+    )
+    excluded = tmp_path / "crates" / "bad"
+    calls = []
+
+    def fake_run(command, *, cwd, **kwargs):
+        calls.append((command, Path(cwd).resolve()))
+        if Path(cwd).resolve() == tmp_path.resolve():
+            return SimpleNamespace(
+                returncode=0,
+                stdout="test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
+            )
+        return SimpleNamespace(returncode=101, stdout="test result: FAILED. 0 passed; 1 failed\n")
+
+    monkeypatch.setattr(runner, "_run_command", fake_run)
+    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
+    report = runner.run_checks(tmp_path)
+
+    assert report["status"] == "FAIL", report
+    by_root = {Path(item["project_root"]).resolve(): item for item in report["results"]}
+    assert set(by_root) == {tmp_path.resolve(), excluded.resolve()}
+    assert by_root[tmp_path.resolve()]["status"] == "PASS"
+    assert by_root[excluded.resolve()]["status"] == "FAIL"
+    # The real member is covered exactly once by the workspace command; only the
+    # excluded crate runs as its own unit.
+    assert [cwd for _, cwd in calls] == [tmp_path.resolve(), excluded.resolve()]
+    assert "--workspace" in calls[0][0]
+    assert "--workspace" not in calls[1][0]
 
 
 def test_maven_modules_run_once_from_aggregator_root(tmp_path: Path, monkeypatch) -> None:
