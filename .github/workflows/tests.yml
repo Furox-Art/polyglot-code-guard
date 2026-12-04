@@ -123,3 +123,21 @@ jobs:
         run: python -m pip install -e ".[test]"
       - name: Run all real compiler and test-runner fixtures (zero skipped tests enforced)
         run: python -m pytest -q tests/integration/test_toolchain_fixtures.py
+
+  lint:
+    name: Static analysis (ruff + mypy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install pinned static analysis tools
+        run: python -m pip install --upgrade "ruff==0.17.6" "mypy==2.4.1"
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format check
+        run: ruff format --check .
+      - name: Type-check the shipped package
+        run: mypy src/polyguard

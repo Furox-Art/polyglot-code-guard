@@ -7,8 +7,11 @@
 # Run on demand:
 #   pre-commit run --all-files
 #
-# These hooks are local-only: CI runs pytest with the 100% coverage gate, builds the
-# distributions, and validates them with twine, but does not run these hooks.
+# These hooks are local-only, but they are no longer the only enforcement: the `lint`
+# job in .github/workflows/tests.yml runs `ruff check .`, `ruff format --check .` and
+# `mypy src/polyguard` with pinned tool versions on every push and pull request, and
+# .github/workflows/codeql.yml runs CodeQL for Python and JavaScript. The ruff revision
+# pinned below is older than the version CI pins, so a hook run can differ from CI.
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
