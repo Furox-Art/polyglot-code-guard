@@ -21,22 +21,56 @@ from typing import Iterable
 try:
     import tomllib
 except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
+    import tomli as tomllib  # type: ignore[no-redef, import-not-found]
 
 
 IGNORED_DIRS = {
-    ".git", ".hg", ".svn", ".venv", "venv", "env", "node_modules",
-    "__pycache__", ".mypy_cache", ".pytest_cache", ".tox", "dist",
-    "build", ".polyguard-build", "target", ".next", ".nuxt",
-    ".polyguard-fixtures", ".polyguard-results", "vendor", "bin", "obj", ".build", ".nuget", "TestResults",
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "__pycache__",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".tox",
+    "dist",
+    "build",
+    ".polyguard-build",
+    "target",
+    ".next",
+    ".nuxt",
+    ".polyguard-fixtures",
+    ".polyguard-results",
+    "vendor",
+    "bin",
+    "obj",
+    ".build",
+    ".nuget",
+    "TestResults",
 }
 SUPPORTED_LANGUAGES = {
-    "python", "rust", "go", "javascript", "java", "csharp",
-    "php", "ruby", "swift", "c", "cpp",
+    "python",
+    "rust",
+    "go",
+    "javascript",
+    "java",
+    "csharp",
+    "php",
+    "ruby",
+    "swift",
+    "c",
+    "cpp",
 }
 LANGUAGE_ALIASES = {
-    "py": "python", "js": "javascript", "ts": "javascript",
-    "cc": "cpp", "cxx": "cpp", "c++": "cpp",
+    "py": "python",
+    "js": "javascript",
+    "ts": "javascript",
+    "cc": "cpp",
+    "cxx": "cpp",
+    "c++": "cpp",
     "cs": "csharp",
 }
 
@@ -135,9 +169,7 @@ def _project_files(root: Path) -> list[Path]:
     found: list[Path] = []
     for current, directories, filenames in os.walk(root, topdown=True, followlinks=False):
         directories[:] = sorted(
-            name for name in directories
-            if name not in IGNORED_DIRS
-            and not (Path(current) / name).is_symlink()
+            name for name in directories if name not in IGNORED_DIRS and not (Path(current) / name).is_symlink()
         )
         current_path = Path(current)
         found.extend(current_path / name for name in filenames)
@@ -249,7 +281,7 @@ def _cmake_invocations(text: str) -> list[tuple[str, list[str]]]:
         if depth or malformed:
             break
         try:
-            arguments = shlex.split(text[start:cursor - 1], comments=True, posix=True)
+            arguments = shlex.split(text[start : cursor - 1], comments=True, posix=True)
         except ValueError:
             arguments = []
         commands.append((name, arguments))
@@ -280,17 +312,12 @@ def _native_test_source(path: Path, language: str, root: Path) -> bool:
         and (in_test_tree or "test" in path.name.lower())
         and (
             re.search(r"\b(?:TEST|TEST_F|TEST_P|TEST_CASE)\s*\(", content) is not None
-            or (
-                re.search(r"\bmain\s*\(", content) is not None
-                and "assert(" in content
-            )
+            or (re.search(r"\bmain\s*\(", content) is not None and "assert(" in content)
         )
     )
 
 
-def _cmake_native_test_targets(
-    files: Iterable[Path], root: Path, language: str | None = None
-) -> dict[str, set[str]]:
+def _cmake_native_test_targets(files: Iterable[Path], root: Path, language: str | None = None) -> dict[str, set[str]]:
     """Map CTest-registered executable targets to languages using their test sources.
 
     Deliberately supports only explicit add_executable source lists and explicit
@@ -299,14 +326,8 @@ def _cmake_native_test_targets(
     """
     all_files = list(files)
     cmake_files = [path for path in all_files if path.name.lower() == "cmakelists.txt"]
-    test_sources = {
-        (path.resolve(), "c")
-        for path in all_files
-        if _native_test_source(path, "c", root)
-    } | {
-        (path.resolve(), "cpp")
-        for path in all_files
-        if _native_test_source(path, "cpp", root)
+    test_sources = {(path.resolve(), "c") for path in all_files if _native_test_source(path, "c", root)} | {
+        (path.resolve(), "cpp") for path in all_files if _native_test_source(path, "cpp", root)
     }
     targets: dict[str, set[str]] = {}
     registrations: set[str] = set()
@@ -340,18 +361,14 @@ def _cmake_native_test_targets(
                 registrations.add(args[0])
 
     registered = {
-        target: languages
-        for target, languages in targets.items()
-        if target in registrations and len(languages) == 1
+        target: languages for target, languages in targets.items() if target in registrations and len(languages) == 1
     }
     if language is None:
         return registered
     return {target: languages for target, languages in registered.items() if language in languages}
 
 
-def _ctest_language_evidence(
-    language: str, output: str, files: Iterable[Path], root: Path
-) -> tuple[int | None, str]:
+def _ctest_language_evidence(language: str, output: str, files: Iterable[Path], root: Path) -> tuple[int | None, str]:
     """Count verbose CTest passes only when their executable target proves the language."""
     if _has_skipped_test_output(language, output):
         return None, f"CTest reported skipped {language} test(s); skipped tests are not accepted."
@@ -363,7 +380,7 @@ def _ctest_language_evidence(
     passed = 0
     for index, start in enumerate(starts):
         end = starts[index + 1].start() if index + 1 < len(starts) else len(output)
-        block = output[start.end():end]
+        block = output[start.end() : end]
         command_match = re.search(r"(?m)^\s*(?:\d+:\s*)?Test command:\s*(.+?)\s*$", block)
         has_pass_record = re.search(
             r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:.*?\.{3,}\s+Passed\s+\d+(?:\.\d+)?\s+sec\s*$",
@@ -374,9 +391,7 @@ def _ctest_language_evidence(
         command_text = command_match.group(1)
         # CTest evidence can describe a Windows build even on a POSIX runner.
         # Keep its backslashes intact when extracting the executable name.
-        windows_command = os.name == "nt" or re.match(
-            r"""^["']?(?:[A-Za-z]:|\\\\)""", command_text
-        ) is not None
+        windows_command = os.name == "nt" or re.match(r"""^["']?(?:[A-Za-z]:|\\\\)""", command_text) is not None
         try:
             command_parts = shlex.split(command_text, posix=not windows_command)
         except ValueError:
@@ -433,17 +448,15 @@ def _has_test(files: Iterable[Path], language: str, root: Path | None = None) ->
     """Conservative source-level precheck; this is not execution evidence."""
     all_files = list(files)
     base = root.resolve() if root else None
-    node_test_files = (
-        _node_test_file_paths(base, all_files)
-        if language == "javascript" and base is not None
-        else set()
-    )
+    node_test_files = _node_test_file_paths(base, all_files) if language == "javascript" and base is not None else set()
     for path in all_files:
         name = path.name.lower()
         suffix = path.suffix.lower()
         content = _safe_read(path)
-        in_test_tree = _in_test_tree(base, path) if base else any(
-            part.lower() in {"test", "tests", "spec", "specs"} for part in path.parts[:-1]
+        in_test_tree = (
+            _in_test_tree(base, path)
+            if base
+            else any(part.lower() in {"test", "tests", "spec", "specs"} for part in path.parts[:-1])
         )
 
         if language == "python" and suffix == ".py":
@@ -455,11 +468,7 @@ def _has_test(files: Iterable[Path], language: str, root: Path | None = None) ->
                 return True
         elif language == "javascript" and suffix in {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".cts", ".mts"}:
             relative = path.relative_to(base).as_posix() if base else ""
-            is_test_file = (
-                relative in node_test_files
-                or in_test_tree
-                or re.search(r"\.(test|spec)\.", name)
-            )
+            is_test_file = relative in node_test_files or in_test_tree or bool(re.search(r"\.(test|spec)\.", name))
             if is_test_file and re.search(r"\b(?:test|it|specify)\s*(?:\.\w+)?\s*\(", content):
                 return True
         elif language == "go" and name.endswith("_test.go"):
@@ -480,9 +489,7 @@ def _has_test(files: Iterable[Path], language: str, root: Path | None = None) ->
                 return True
         elif language == "ruby" and suffix == ".rb":
             is_test_file = in_test_tree or name.startswith("test_") or name.endswith("_spec.rb")
-            if is_test_file and re.search(
-                r"\b(?:it|specify|example)\s+['\"].+?\bdo\b|\bdef\s+test_\w+", content, re.S
-            ):
+            if is_test_file and re.search(r"\b(?:it|specify|example)\s+['\"].+?\bdo\b|\bdef\s+test_\w+", content, re.S):
                 return True
         elif language == "swift" and suffix == ".swift":
             if in_test_tree and re.search(r"(?:\bfunc\s+test\w*\s*\(|@Test\b)", content):
@@ -501,11 +508,7 @@ def _python_test_paths(root: Path, files: Iterable[Path]) -> list[str]:
         if path.suffix.lower() != ".py":
             continue
         name = path.name.lower()
-        is_test_file = (
-            _in_test_tree(root, path)
-            or name.startswith("test_")
-            or name.endswith("_test.py")
-        )
+        is_test_file = _in_test_tree(root, path) or name.startswith("test_") or name.endswith("_test.py")
         if is_test_file and re.search(
             r"\b(?:def\s+test_\w+\s*\(|class\s+Test\w*)",
             _safe_read(path),
@@ -521,9 +524,7 @@ def _default_plans(root: Path, files: Iterable[Path] | None = None) -> dict[str,
 
     if any(p.suffix.lower() == ".py" for p in files):
         test_paths = _python_test_paths(root, files)
-        source_paths = sorted(
-            p.relative_to(root).as_posix() for p in files if p.suffix.lower() == ".py"
-        )
+        source_paths = sorted(p.relative_to(root).as_posix() for p in files if p.suffix.lower() == ".py")
         plans["python"] = [
             [sys.executable, "-m", "compileall", "-q", *source_paths],
             [sys.executable, "-m", "pytest", "-q", *test_paths],
@@ -566,16 +567,19 @@ def _default_plans(root: Path, files: Iterable[Path] | None = None) -> dict[str,
             "vitest": ["npx", "--no-install", "vitest", "run"],
             "jest": ["npx", "--no-install", "jest", "--runInBand"],
             "mocha": [
-                "npx", "--no-install", "mocha",
-                "--no-dry-run", "--pass-on-failing-test-suite=false",
-                "--forbid-pending", "--forbid-only", "--fail-zero",
+                "npx",
+                "--no-install",
+                "mocha",
+                "--no-dry-run",
+                "--pass-on-failing-test-suite=false",
+                "--forbid-pending",
+                "--forbid-only",
+                "--fail-zero",
             ],
             "tap": ["npx", "--no-install", "tap"],
         }
         js_commands = [
-            runner_commands[name]
-            for name in ("vitest", "jest", "mocha", "tap")
-            if name in runner_dependencies
+            runner_commands[name] for name in ("vitest", "jest", "mocha", "tap") if name in runner_dependencies
         ]
         if not js_commands:
             # Execute exactly the pre-discovered files that Polyguard snapshots
@@ -583,16 +587,21 @@ def _default_plans(root: Path, files: Iterable[Path] | None = None) -> dict[str,
             # tests in generated or otherwise-pruned directories such as dist/.
             node_test_files = sorted(_node_test_file_paths(root, files))
             if node_test_files:
-                js_commands = [[
-                    "node", "--test", "--test-reporter=junit", *(str((root / path).resolve()) for path in node_test_files),
-                ]]
+                js_commands = [
+                    [
+                        "node",
+                        "--test",
+                        "--test-reporter=junit",
+                        *(str((root / path).resolve()) for path in node_test_files),
+                    ]
+                ]
         if "tsconfig.json" in names:
             js_commands.append(["npx", "--no-install", "tsc", "--noEmit"])
         plans["javascript"] = js_commands
 
-    java_build = names.intersection({
-        "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"
-    })
+    java_build = names.intersection(
+        {"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"}
+    )
     if java_build:
         windows = sys.platform.startswith("win")
         if "pom.xml" in names:
@@ -616,34 +625,52 @@ def _default_plans(root: Path, files: Iterable[Path] | None = None) -> dict[str,
         plans["java"] = [command]
 
     if any(p.suffix.lower() in {".csproj", ".sln"} for p in files):
-        plans["csharp"] = [[
-            "dotnet", "test",
-            "--logger", "trx;LogFilePrefix=polyguard",
-            "--results-directory", ".polyguard-results",
-        ]]
+        plans["csharp"] = [
+            [
+                "dotnet",
+                "test",
+                "--logger",
+                "trx;LogFilePrefix=polyguard",
+                "--results-directory",
+                ".polyguard-results",
+            ]
+        ]
 
     if "composer.json" in names:
         phpunit = root / "vendor" / "bin" / "phpunit"
         test_target = "tests" if (root / "tests").is_dir() else "."
         if phpunit.exists():
-            plans["php"] = [[
-                "php", str(phpunit), "--log-junit",
-                ".polyguard-results/phpunit.xml", test_target,
-            ]]
+            plans["php"] = [
+                [
+                    "php",
+                    str(phpunit),
+                    "--log-junit",
+                    ".polyguard-results/phpunit.xml",
+                    test_target,
+                ]
+            ]
         else:
-            plans["php"] = [[
-                "phpunit", "--log-junit",
-                ".polyguard-results/phpunit.xml", test_target,
-            ]]
+            plans["php"] = [
+                [
+                    "phpunit",
+                    "--log-junit",
+                    ".polyguard-results/phpunit.xml",
+                    test_target,
+                ]
+            ]
 
     if "gemfile" in names or any(p.suffix.lower() == ".gemspec" for p in files):
         if any(p.name.lower().endswith("_spec.rb") for p in files):
             plans["ruby"] = [["bundle", "exec", "rspec"]]
         else:
-            plans["ruby"] = [[
-                "ruby", "-Itest", "-e",
-                "require 'minitest/autorun'; Dir.glob('test/**/*_test.rb').each { |file| require File.expand_path(file) }",
-            ]]
+            plans["ruby"] = [
+                [
+                    "ruby",
+                    "-Itest",
+                    "-e",
+                    "require 'minitest/autorun'; Dir.glob('test/**/*_test.rb').each { |file| require File.expand_path(file) }",
+                ]
+            ]
 
     if "package.swift" in names:
         plans["swift"] = [["swift", "test", "--parallel"]]
@@ -749,8 +776,7 @@ def _cargo_workspace_member_roots(root: Path, files: list[Path]) -> set[Path]:
                 candidate = candidate.resolve()
                 if _is_within(candidate, root.resolve()) and (candidate / "Cargo.toml").is_file():
                     if glob_expanded and any(
-                        _is_within(candidate / "Cargo.toml", excluded)
-                        for excluded in excluded_paths
+                        _is_within(candidate / "Cargo.toml", excluded) for excluded in excluded_paths
                     ):
                         continue
                     member_roots.add(candidate)
@@ -798,14 +824,8 @@ def _gradle_member_roots(root: Path, files: list[Path]) -> set[Path]:
             content,
         ):
             project_dirs[match.group(1)] = match.group(2)
-        include_arguments = [
-            match.group(1)
-            for match in re.finditer(r"\binclude\s*\((.*?)\)", content, re.DOTALL)
-        ]
-        include_arguments.extend(
-            match.group(1)
-            for match in re.finditer(r"\binclude\s+([^\n]+)", content)
-        )
+        include_arguments = [match.group(1) for match in re.finditer(r"\binclude\s*\((.*?)\)", content, re.DOTALL)]
+        include_arguments.extend(match.group(1) for match in re.finditer(r"\binclude\s+([^\n]+)", content))
         for arguments in include_arguments:
             for project_path in re.findall(r"['\"](:[^'\"]+)['\"]", arguments):
                 relative = project_dirs.get(project_path, project_path.lstrip(":").replace(":", "/"))
@@ -832,9 +852,7 @@ def _dotnet_solution_member_roots(root: Path, files: list[Path]) -> set[Path]:
     return members
 
 
-def _discover_project_units(
-    root: Path, configured: dict[str, LanguageConfig] | None = None
-) -> list[ProjectUnit]:
+def _discover_project_units(root: Path, configured: dict[str, LanguageConfig] | None = None) -> list[ProjectUnit]:
     """Discover independently executable packages without double-running declared workspaces."""
     root = root.resolve()
     files = _project_files(root)
@@ -879,11 +897,13 @@ def _discover_project_units(
 
             if language in {"c", "cpp"}:
                 nested_cmake_roots = {
-                    candidate for candidate in marker_roots.get(language, set())
+                    candidate
+                    for candidate in marker_roots.get(language, set())
                     if candidate != project_root and _is_within(candidate, project_root)
                 }
                 local_files = [
-                    path for path in files
+                    path
+                    for path in files
                     if _is_within(path, project_root)
                     and not any(_is_within(path, nested) for nested in nested_cmake_roots)
                 ]
@@ -891,8 +911,7 @@ def _discover_project_units(
                     has_sources = any(path.suffix.lower() == ".c" for path in local_files)
                 else:
                     has_sources = any(
-                        path.suffix.lower() in {".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"}
-                        for path in local_files
+                        path.suffix.lower() in {".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"} for path in local_files
                     )
                 if has_sources:
                     units.add(ProjectUnit(project_root, language))
@@ -904,9 +923,9 @@ def _discover_project_units(
     for language, suffixes in source_suffixes.items():
         covered_roots = marker_roots.get(language, set())
         uncovered = [
-            path for path in files
-            if path.suffix.lower() in suffixes
-            and not any(_is_within(path, candidate) for candidate in covered_roots)
+            path
+            for path in files
+            if path.suffix.lower() in suffixes and not any(_is_within(path, candidate) for candidate in covered_roots)
         ]
         if uncovered:
             units.add(ProjectUnit(root, language))
@@ -918,18 +937,19 @@ def _discover_project_units(
     # explicitly above.
     return sorted(units, key=lambda unit: (str(unit.root), unit.language))
 
+
 def _files_for_unit(
     root: Path, unit: ProjectUnit, units: list[ProjectUnit], files: list[Path] | None = None
 ) -> list[Path]:
     files = files if files is not None else _project_files(root)
     nested_roots = {
-        other.root for other in units
-        if other.root != unit.root
-        and other.language == unit.language
-        and _is_within(other.root, unit.root)
+        other.root
+        for other in units
+        if other.root != unit.root and other.language == unit.language and _is_within(other.root, unit.root)
     }
     return [
-        path for path in files
+        path
+        for path in files
         if _is_within(path, unit.root)
         and _is_within(path.resolve(), unit.root.resolve())
         and not any(_is_within(path, nested) for nested in nested_roots)
@@ -994,22 +1014,20 @@ def _load_config(root: Path, config_path: str | Path | None) -> tuple[set[str], 
                     "custom output regexes can manufacture a false PASS. "
                     "Use a built-in runner with recognized execution evidence."
                 )
-            raise ValueError(
-                f"[checks.{raw_language}] supports only 'commands' and 'test_patterns'."
-            )
+            raise ValueError(f"[checks.{raw_language}] supports only 'commands' and 'test_patterns'.")
         commands = section.get("commands")
         patterns = section.get("test_patterns")
         if not isinstance(commands, list) or not commands:
             raise ValueError(f"[checks.{raw_language}].commands must be a non-empty array of argument arrays.")
         normalized_commands: list[list[str]] = []
         for command in commands:
-            if not isinstance(command, list) or not command or not all(
-                isinstance(arg, str) and arg for arg in command
-            ):
+            if not isinstance(command, list) or not command or not all(isinstance(arg, str) and arg for arg in command):
                 raise ValueError(f"Every command in [checks.{raw_language}] must be a non-empty string array.")
             normalized_commands.append(command)
-        if not isinstance(patterns, list) or not patterns or not all(
-            isinstance(pattern, str) and pattern for pattern in patterns
+        if (
+            not isinstance(patterns, list)
+            or not patterns
+            or not all(isinstance(pattern, str) and pattern for pattern in patterns)
         ):
             raise ValueError(f"[checks.{raw_language}].test_patterns must be a non-empty string array.")
         if any(".." in Path(pattern).parts for pattern in patterns):
@@ -1020,9 +1038,7 @@ def _load_config(root: Path, config_path: str | Path | None) -> tuple[set[str], 
     return required, configured
 
 
-def _matching_config_tests(
-    root: Path, patterns: list[str], files: Iterable[Path] | None = None
-) -> bool:
+def _matching_config_tests(root: Path, patterns: list[str], files: Iterable[Path] | None = None) -> bool:
     allowed = {path.resolve() for path in files} if files is not None else None
     for pattern in patterns:
         try:
@@ -1053,12 +1069,8 @@ def _node_test_file_paths(root: Path, files: Iterable[Path]) -> set[str]:
         if "test" in parts[:-1]:
             matched.add(relative)
             continue
-        stem = filename[:-len(suffix)]
-        if (
-            stem == "test"
-            or stem.startswith("test-")
-            or stem.endswith((".test", "-test", "_test"))
-        ):
+        stem = filename[: -len(suffix)]
+        if stem == "test" or stem.startswith("test-") or stem.endswith((".test", "-test", "_test")):
             matched.add(relative)
     return matched
 
@@ -1097,10 +1109,7 @@ def _has_skipped_test_output(language: str, output: str) -> bool:
             r"(?im)^\s*The following tests did not run:\s*$",
         ],
     }
-    return any(
-        re.search(pattern, output, re.IGNORECASE | re.MULTILINE)
-        for pattern in patterns.get(language, [])
-    )
+    return any(re.search(pattern, output, re.IGNORECASE | re.MULTILINE) for pattern in patterns.get(language, []))
 
 
 def _javascript_junit_evidence(
@@ -1192,8 +1201,15 @@ def _execution_evidence(
                 return None, "go test JSON event must be an object."
             action = event.get("Action")
             if not isinstance(action, str) or action not in {
-                "start", "run", "pause", "cont", "pass", "bench", "fail",
-                "output", "skip",
+                "start",
+                "run",
+                "pause",
+                "cont",
+                "pass",
+                "bench",
+                "fail",
+                "output",
+                "skip",
             }:
                 return None, "go test JSON event has an invalid Action field."
             if "Package" in event and not isinstance(event["Package"], str):
@@ -1249,9 +1265,7 @@ def _javascript_runner_evidence(
     """Require independent positive evidence and reject any reported test failures."""
     if runner_name not in JS_TEST_RUNNERS:
         return None, f"Unsupported JavaScript test runner: {runner_name}."
-    passed, evidence = _execution_evidence(
-        "javascript", output, project_root, node_test_files
-    )
+    passed, evidence = _execution_evidence("javascript", output, project_root, node_test_files)
     if passed is None:
         return None, f"{runner_name} did not report a positive passing-test count: {evidence}"
     if re.search(r"\b[1-9]\d*\s+(?:failed|failing)\b", output, re.IGNORECASE) or re.search(
@@ -1284,9 +1298,11 @@ def _parse_junit_xml(path: Path) -> tuple[int, int, int]:
     root_name = _xml_local_name(root.tag)
     if root_name not in {"testsuite", "testsuites"}:
         raise ValueError(f"Unexpected JUnit root element: {root_name}.")
-    suites = [root] if root_name == "testsuite" else [
-        node for node in list(root) if _xml_local_name(node.tag) == "testsuite"
-    ]
+    suites = (
+        [root]
+        if root_name == "testsuite"
+        else [node for node in list(root) if _xml_local_name(node.tag) == "testsuite"]
+    )
     if not suites:
         raise ValueError("JUnit report contains no testsuite elements.")
     cases = []
@@ -1297,22 +1313,15 @@ def _parse_junit_xml(path: Path) -> tuple[int, int, int]:
             if raw is None or not raw.isdigit():
                 raise ValueError(f"JUnit testsuite has an invalid {key} counter.")
             counters[key] = int(raw)
-        suite_cases = [
-            node for node in suite.iter() if _xml_local_name(node.tag) == "testcase"
-        ]
+        suite_cases = [node for node in suite.iter() if _xml_local_name(node.tag) == "testcase"]
         if counters["tests"] != len(suite_cases):
             raise ValueError("JUnit testsuite test counter does not match testcase records.")
         actual_failures = sum(
-            any(_xml_local_name(child.tag) == "failure" for child in list(case))
-            for case in suite_cases
+            any(_xml_local_name(child.tag) == "failure" for child in list(case)) for case in suite_cases
         )
-        actual_errors = sum(
-            any(_xml_local_name(child.tag) == "error" for child in list(case))
-            for case in suite_cases
-        )
+        actual_errors = sum(any(_xml_local_name(child.tag) == "error" for child in list(case)) for case in suite_cases)
         actual_skipped = sum(
-            any(_xml_local_name(child.tag) == "skipped" for child in list(case))
-            for case in suite_cases
+            any(_xml_local_name(child.tag) == "skipped" for child in list(case)) for case in suite_cases
         )
         if counters["failures"] != actual_failures or counters["errors"] != actual_errors:
             raise ValueError("JUnit failure/error counters do not match testcase records.")
@@ -1353,16 +1362,12 @@ def _parse_trx(path: Path) -> tuple[int, int, int]:
         _as_nonnegative_int(attrs.get(key))
         for key in ("failed", "error", "aborted", "timeout", "passedbutrunaborted", "disconnected")
     )
-    skipped = sum(
-        _as_nonnegative_int(attrs.get(key))
-        for key in ("notexecuted", "inconclusive", "notrunnable")
-    )
+    skipped = sum(_as_nonnegative_int(attrs.get(key)) for key in ("notexecuted", "inconclusive", "notrunnable"))
     if total <= 0:
         raise ValueError("TRX report contains zero tests.")
     if passed + failed + skipped != total:
         raise ValueError(
-            "TRX counters do not reconcile: "
-            f"total={total}, passed={passed}, failed={failed}, skipped={skipped}."
+            f"TRX counters do not reconcile: total={total}, passed={passed}, failed={failed}, skipped={skipped}."
         )
     result_collections = [node for node in list(root) if _xml_local_name(node.tag) == "results"]
     if len(result_collections) != 1:
@@ -1410,12 +1415,12 @@ def _prepare_result_area(root: Path, language: str) -> None:
             stale_report.unlink()
 
 
-
 def _native_report_paths(language: str, root: Path) -> list[Path]:
     """Return report locations owned by the native adapter for this language."""
     if language == "java":
         return [
-            path for path in root.rglob("TEST-*.xml")
+            path
+            for path in root.rglob("TEST-*.xml")
             if "surefire-reports" in path.parts or "test-results" in path.parts
         ]
     if language == "csharp":
@@ -1442,6 +1447,7 @@ def _snapshot_native_reports(language: str, root: Path) -> dict[Path, tuple[int,
             continue
     return snapshot
 
+
 def _native_report_evidence(
     language: str,
     root: Path,
@@ -1455,10 +1461,9 @@ def _native_report_evidence(
     candidates = _native_report_paths(language, root)
 
     nested_roots = {
-        other.root for other in units
-        if other.root != unit.root
-        and other.language == unit.language
-        and _is_within(other.root, unit.root)
+        other.root
+        for other in units
+        if other.root != unit.root and other.language == unit.language and _is_within(other.root, unit.root)
     }
     fresh_candidates: list[Path] = []
     for path in candidates:
@@ -1491,10 +1496,7 @@ def _native_report_evidence(
         skipped += report_skipped
 
     passed = max(0, total - failed - skipped)
-    relative_reports = [
-        path.resolve().relative_to(unit.root.resolve()).as_posix()
-        for path in sorted(set(candidates))
-    ]
+    relative_reports = [path.resolve().relative_to(unit.root.resolve()).as_posix() for path in sorted(set(candidates))]
     evidence = (
         f"{language} XML report(s): {', '.join(relative_reports)}; "
         f"passed={passed}, failed={failed}, skipped={skipped}, total={total}."
@@ -1502,7 +1504,7 @@ def _native_report_evidence(
     return passed, failed, skipped, total, evidence
 
 
-def _terminate_process_tree(process: subprocess.Popen[str]) -> None:
+def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
     """Terminate the command and descendants created inside its process group/tree."""
     if os.name == "posix":
         try:
@@ -1643,11 +1645,7 @@ def _run_checks(
     for unit in units:
         language = unit.language
         unit_files = _files_for_unit(root, unit, units, all_files)
-        node_test_files = (
-            _node_test_file_paths(unit.root, unit_files)
-            if language == "javascript"
-            else set()
-        )
+        node_test_files = _node_test_file_paths(unit.root, unit_files) if language == "javascript" else set()
         default_commands = _default_plans(unit.root, unit_files).get(language, [])
         language_config = configured.get(language)
         commands = language_config.commands if language_config else default_commands
@@ -1665,28 +1663,47 @@ def _run_checks(
             has_tests = _has_test(unit_files, language, unit.root)
             test_reason = "No test suite was detected; fail-closed policy rejects untested code."
         if not has_tests:
-            results.append(CheckResult(
-                language, "FAIL", commands, 2, 0.0, test_reason,
-                project_root=project_root,
-            ))
+            results.append(
+                CheckResult(
+                    language,
+                    "FAIL",
+                    commands,
+                    2,
+                    0.0,
+                    test_reason,
+                    project_root=project_root,
+                )
+            )
             continue
 
         if not commands:
-            results.append(CheckResult(
-                language, "FAIL", [], 2, 0.0,
-                "Language was required by configuration but no check commands were provided.",
-                project_root=project_root,
-            ))
+            results.append(
+                CheckResult(
+                    language,
+                    "FAIL",
+                    [],
+                    2,
+                    0.0,
+                    "Language was required by configuration but no check commands were provided.",
+                    project_root=project_root,
+                )
+            )
             continue
 
         try:
             _prepare_result_area(unit.root, language)
         except OSError as exc:
-            results.append(CheckResult(
-                language, "FAIL", commands, 126, 0.0,
-                f"Could not prepare Polyguard result directory: {exc}",
-                project_root=project_root,
-            ))
+            results.append(
+                CheckResult(
+                    language,
+                    "FAIL",
+                    commands,
+                    126,
+                    0.0,
+                    f"Could not prepare Polyguard result directory: {exc}",
+                    project_root=project_root,
+                )
+            )
             continue
 
         report_baseline = _snapshot_native_reports(language, unit.root)
@@ -1737,13 +1754,10 @@ def _run_checks(
                     )
                     if runner_passed is None:
                         failure_reason = (
-                            f"JavaScript {command[2]} did not independently verify its test run: "
-                            f"{runner_evidence}"
+                            f"JavaScript {command[2]} did not independently verify its test run: {runner_evidence}"
                         )
                         break
-                    js_runner_evidence.append(
-                        (command[2], runner_passed, runner_evidence)
-                    )
+                    js_runner_evidence.append((command[2], runner_passed, runner_evidence))
             except subprocess.TimeoutExpired as exc:
                 last_code = 124
                 captured = exc.stdout or ""
@@ -1776,17 +1790,15 @@ def _run_checks(
         if passed:
             if language in NATIVE_REPORT_LANGUAGES:
                 (
-                    tests_passed, tests_failed, tests_skipped, tests_total,
+                    tests_passed,
+                    tests_failed,
+                    tests_skipped,
+                    tests_total,
                     execution_evidence,
-                ) = _native_report_evidence(
-                    language, unit.root, unit, units, report_baseline
-                )
-                if tests_passed is None or tests_total is None:
+                ) = _native_report_evidence(language, unit.root, unit, units, report_baseline)
+                if tests_passed is None or tests_failed is None or tests_skipped is None or tests_total is None:
                     passed = False
-                    failure_reason = (
-                        execution_evidence
-                        or f"Could not verify native {language} test report."
-                    )
+                    failure_reason = execution_evidence or f"Could not verify native {language} test report."
                 elif tests_passed <= 0 or tests_failed > 0 or tests_skipped > 0:
                     passed = False
                     failure_reason = (
