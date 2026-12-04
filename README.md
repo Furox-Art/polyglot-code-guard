@@ -62,7 +62,7 @@ Exit code is **0** for PASS and **1** for FAIL. Missing tests, missing toolchain
 | Python | `compileall`, then `pytest -q` | Pytest passed-test summary |
 | Rust | `cargo test --all-targets` | Cargo test-result summary |
 | Go | `go test -json ./...` | Passing test events in JSON stream |
-| JavaScript / TypeScript | Direct Vitest/Jest/Mocha/TAP CLI when declared, otherwise `node --test --test-reporter=junit <absolute discovered test-file paths>`; TypeScript also runs `tsc --noEmit` when configured | Node fallback: JUnit testcase records cross-checked against a pre-execution snapshot; only that explicit file list runs; missing-name records and file-path collisions fail closed; declared runners: recognized runner summary |
+| JavaScript / TypeScript | Direct Vitest/Jest/Mocha/TAP CLI when declared, otherwise `node --test --test-reporter=junit <absolute discovered test-file paths>`; TypeScript also runs `tsc --noEmit` when configured | Node fallback: JUnit testcase records cross-checked against a pre-execution snapshot; only that explicit file list runs; a record with a missing or empty name fails closed, and records whose name equals a discovered test-file path (Node's file-level record for a file that executed no test case) are excluded from the passing count, so a run left without any other passing case fails; declared runners: recognized runner summary |
 | Java | Maven `clean test` or Gradle `clean test` | Parsed Surefire/Gradle JUnit XML; at least one pass, zero failures |
 | C# | dotnet test with a Polyguard TRX prefix | Parsed TRX counters; at least one pass, zero failures |
 | PHP | PHPUnit with --log-junit | Parsed JUnit XML; at least one pass, zero failures |
@@ -157,6 +157,12 @@ python -m pytest -q --cov=polyguard --cov-branch --cov-report=term-missing --cov
 python -m build
 python -m twine check dist/*
 ```
+
+The CI `lint` job additionally runs `ruff check .`, `ruff format --check .` and
+`mypy src/polyguard` with pinned tool versions, so the shipped `py.typed` package is
+type-checked on every push and pull request. `.github/workflows/codeql.yml` runs CodeQL
+for Python and JavaScript on every push, pull request and a weekly schedule. Ruff and mypy
+settings live in `pyproject.toml`.
 
 ## Publishing
 

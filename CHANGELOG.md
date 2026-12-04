@@ -7,12 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [v0.5.1] - 2026-11-23
+### Added
 
-- Read Windows-style CTest command paths on every supported host so valid MSVC multi-config evidence is recognized.
+- npm distribution: `package.json` plus the `npm/bin/polyguard.cjs` wrapper that launches the
+  matching Python CLI. `.github/workflows/npm-publish.yml` publishes it to npm on every stable
+  GitHub Release through npm Trusted Publishing (OIDC, environment `npm`, no token).
 
 ### Fixed
 
+- Honour Cargo `workspace.exclude` for glob-expanded members exactly as `cargo metadata` does;
+  an explicitly listed member path stays a member.
+- Parse execution evidence from the full bounded capture instead of the 12000-character display
+  tail, so a large runner summary can no longer lose its proof while the displayed output stays
+  bounded.
+- Fail closed with a diagnostic report when the verifier itself raises an unexpected exception.
+- Detect CTest skip records printed without a space before the `***Skipped` stars.
+- Skip absolute Cargo/npm workspace patterns instead of aborting project discovery.
+- Terminate a timed-out command whose descendant keeps the inherited output pipe open.
+- Close the timed-out command's output pipe once the reader thread has finished.
+
+### Changed
+
+- The shipped `.polyguard.example.toml` no longer shows a `success_patterns` block that the
+  configuration loader rejects.
+- Removed the unreachable `tomli` dependency; `requires-python` is `>=3.11`, which always
+  provides `tomllib`.
+
+### Documentation
+
+- Document npm installation and the npm release workflow in the README, and add npm/PyPI
+  version badges.
+- Correct the Node JUnit evidence description: a record whose name matches a discovered
+  test-file path is excluded from the passing count, not treated as a fail-closed collision.
+
+## [v0.5.1] - 2026-11-23
+
+### Fixed
+
+- Read Windows-style CTest command paths on every supported host so valid MSVC multi-config evidence is recognized.
 - Pass an explicit build configuration (`--config Debug` / `ctest -C Debug`) when the
   effective CMake generator is multi-config (MSVC, Xcode, Ninja Multi-Config), so C/C++
   plans can reach PASS on Windows instead of CTest reporting every test as "Not Run".
@@ -67,5 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unit matrix to the Swift-supported Ubuntu runner. Swift fixtures use the available
   macOS runner.
 
-[Unreleased]: https://github.com/Furox-Art/polyglot-code-guard/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Furox-Art/polyglot-code-guard/compare/v0.5.1...HEAD
+[v0.5.1]: https://github.com/Furox-Art/polyglot-code-guard/releases/tag/v0.5.1
+[v0.5.0]: https://github.com/Furox-Art/polyglot-code-guard/releases/tag/v0.5.0
 [v0.4.0]: https://github.com/Furox-Art/polyglot-code-guard/releases/tag/v0.4.0
