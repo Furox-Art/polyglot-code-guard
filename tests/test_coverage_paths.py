@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import builtins
 import json
-import os
 import runpy
 import subprocess
 import sys
@@ -15,19 +14,22 @@ import pytest
 import polyguard.runner as runner
 
 
-@pytest.mark.parametrize("language,filename,content", [
-    ("python", "test_empty.py", "value = 1"),
-    ("rust", "lib.rs", "fn ordinary() {}"),
-    ("javascript", "thing.test.js", "const value = 1;"),
-    ("go", "main_test.go", "package main"),
-    ("java", "ThingTest.java", "class ThingTest {}"),
-    ("csharp", "ThingTests.cs", "public class ThingTests {}"),
-    ("php", "testThing.php", "<?php echo 'x';"),
-    ("ruby", "thing_spec.rb", "value = 1"),
-    ("swift", "Tests/Thing.swift", "let value = 1"),
-    ("c", "tests/test_thing.c", "int main(void) { return 0; }"),
-    ("cpp", "tests/test_thing.cpp", "int main() { return 0; }"),
-])
+@pytest.mark.parametrize(
+    "language,filename,content",
+    [
+        ("python", "test_empty.py", "value = 1"),
+        ("rust", "lib.rs", "fn ordinary() {}"),
+        ("javascript", "thing.test.js", "const value = 1;"),
+        ("go", "main_test.go", "package main"),
+        ("java", "ThingTest.java", "class ThingTest {}"),
+        ("csharp", "ThingTests.cs", "public class ThingTests {}"),
+        ("php", "testThing.php", "<?php echo 'x';"),
+        ("ruby", "thing_spec.rb", "value = 1"),
+        ("swift", "Tests/Thing.swift", "let value = 1"),
+        ("c", "tests/test_thing.c", "int main(void) { return 0; }"),
+        ("cpp", "tests/test_thing.cpp", "int main() { return 0; }"),
+    ],
+)
 def test_all_language_test_detectors_reject_non_tests(tmp_path, language, filename, content):
     path = tmp_path / filename
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -94,8 +96,12 @@ def test_default_plans_node_fallback_uses_explicit_discovered_files(tmp_path):
     (tmp_path / "package.json").write_text("{}", encoding="utf-8")
     (tmp_path / "app.js").write_text("module.exports = 1", encoding="utf-8")
     for relative in (
-        "-sample-test.js", "test/helper.js", "tests/sample.test.js",
-        "tests/sample-test.cts", "test/helper.mts", "dist/ignored.test.js",
+        "-sample-test.js",
+        "test/helper.js",
+        "tests/sample.test.js",
+        "tests/sample-test.cts",
+        "test/helper.mts",
+        "dist/ignored.test.js",
     ):
         path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -103,13 +109,21 @@ def test_default_plans_node_fallback_uses_explicit_discovered_files(tmp_path):
     expected_files = [
         str((tmp_path / relative).resolve())
         for relative in (
-            "-sample-test.js", "test/helper.js", "test/helper.mts",
-            "tests/sample-test.cts", "tests/sample.test.js",
+            "-sample-test.js",
+            "test/helper.js",
+            "test/helper.mts",
+            "tests/sample-test.cts",
+            "tests/sample.test.js",
         )
     ]
-    assert runner._default_plans(tmp_path)["javascript"] == [[
-        "node", "--test", "--test-reporter=junit", *expected_files,
-    ]]
+    assert runner._default_plans(tmp_path)["javascript"] == [
+        [
+            "node",
+            "--test",
+            "--test-reporter=junit",
+            *expected_files,
+        ]
+    ]
 
     type_only = tmp_path / "type-only"
     type_only.mkdir()
@@ -118,16 +132,26 @@ def test_default_plans_node_fallback_uses_explicit_discovered_files(tmp_path):
         "const test = require('node:test'); test('type only', () => {});\\n",
         encoding="utf-8",
     )
-    assert runner._default_plans(type_only)["javascript"] == [[
-        "node", "--test", "--test-reporter=junit", str((type_only / "test.cts").resolve()),
-    ]]
+    assert runner._default_plans(type_only)["javascript"] == [
+        [
+            "node",
+            "--test",
+            "--test-reporter=junit",
+            str((type_only / "test.cts").resolve()),
+        ]
+    ]
 
 
 def test_default_plans_recognizes_javascript_runners_and_typescript(tmp_path):
-    (tmp_path / "package.json").write_text(json.dumps({
-        "devDependencies": {"vitest": "*", "jest": "*", "mocha": "*", "tap": "*"},
-        "dependencies": [],
-    }), encoding="utf-8")
+    (tmp_path / "package.json").write_text(
+        json.dumps(
+            {
+                "devDependencies": {"vitest": "*", "jest": "*", "mocha": "*", "tap": "*"},
+                "dependencies": [],
+            }
+        ),
+        encoding="utf-8",
+    )
     (tmp_path / "app.ts").write_text("export const n: number = 1", encoding="utf-8")
     (tmp_path / "tsconfig.json").write_text("{}", encoding="utf-8")
     plans = runner._default_plans(tmp_path)
@@ -135,9 +159,14 @@ def test_default_plans_recognizes_javascript_runners_and_typescript(tmp_path):
         ["npx", "--no-install", "vitest", "run"],
         ["npx", "--no-install", "jest", "--runInBand"],
         [
-            "npx", "--no-install", "mocha",
-            "--no-dry-run", "--pass-on-failing-test-suite=false",
-            "--forbid-pending", "--forbid-only", "--fail-zero",
+            "npx",
+            "--no-install",
+            "mocha",
+            "--no-dry-run",
+            "--pass-on-failing-test-suite=false",
+            "--forbid-pending",
+            "--forbid-only",
+            "--fail-zero",
         ],
         ["npx", "--no-install", "tap"],
         ["npx", "--no-install", "tsc", "--noEmit"],
@@ -242,8 +271,7 @@ def test_load_config_defaults_aliases_and_relative_config(tmp_path, monkeypatch)
     assert configured == {}
     config = tmp_path / "custom.toml"
     config.write_text(
-        "[project]\nlanguages=['py','js']\n"
-        "[checks.cc]\ncommands=[['ctest']]\ntest_patterns=['tests/**']\n",
+        "[project]\nlanguages=['py','js']\n[checks.cc]\ncommands=[['ctest']]\ntest_patterns=['tests/**']\n",
         encoding="utf-8",
     )
     required, configured = runner._load_config(tmp_path, "custom.toml")
@@ -251,23 +279,26 @@ def test_load_config_defaults_aliases_and_relative_config(tmp_path, monkeypatch)
     assert configured["cpp"].commands == [["ctest"]]
 
 
-@pytest.mark.parametrize("config_text", [
-    "[unknown]\nvalue=1\n",
-    "[project]\nother=1\n",
-    "[project]\nlanguages=1\n",
-    "checks=1\n",
-    "[project]\nlanguages=['not-a-language']\n",
-    "[checks.scala]\ncommands=[['scala']]\ntest_patterns=['tests/**']\n",
-    "[checks.python]\nother=1\n",
-    "[checks.python]\ncommands=[]\ntest_patterns=['tests/**']\n",
-    "[checks.python]\ncommands=[[]]\ntest_patterns=['tests/**']\n",
-    "[checks.python]\ncommands=[['python','']]\ntest_patterns=['tests/**']\n",
-    "[checks.python]\ncommands=[['python']]\ntest_patterns=[]\n",
-    "[checks.python]\ncommands=[['python']]\ntest_patterns=['']\n",
-    "[checks.python]\ncommands=[['python']]\ntest_patterns=[1]\n",
-    "[checks.python]\ncommands=[['python']]\ntest_patterns=['../outside/**']\n",
-    "[checks.python]\nsuccess_patterns=['passed']\n",
-])
+@pytest.mark.parametrize(
+    "config_text",
+    [
+        "[unknown]\nvalue=1\n",
+        "[project]\nother=1\n",
+        "[project]\nlanguages=1\n",
+        "checks=1\n",
+        "[project]\nlanguages=['not-a-language']\n",
+        "[checks.scala]\ncommands=[['scala']]\ntest_patterns=['tests/**']\n",
+        "[checks.python]\nother=1\n",
+        "[checks.python]\ncommands=[]\ntest_patterns=['tests/**']\n",
+        "[checks.python]\ncommands=[[]]\ntest_patterns=['tests/**']\n",
+        "[checks.python]\ncommands=[['python','']]\ntest_patterns=['tests/**']\n",
+        "[checks.python]\ncommands=[['python']]\ntest_patterns=[]\n",
+        "[checks.python]\ncommands=[['python']]\ntest_patterns=['']\n",
+        "[checks.python]\ncommands=[['python']]\ntest_patterns=[1]\n",
+        "[checks.python]\ncommands=[['python']]\ntest_patterns=['../outside/**']\n",
+        "[checks.python]\nsuccess_patterns=['passed']\n",
+    ],
+)
 def test_load_config_rejects_invalid_shapes(tmp_path, config_text):
     config = tmp_path / "config.toml"
     config.write_text(config_text, encoding="utf-8")
@@ -288,12 +319,15 @@ def test_matching_config_tests_checks_files_membership_and_glob_errors(tmp_path,
     assert not runner._matching_config_tests(tmp_path, ["["])
 
 
-@pytest.mark.parametrize("output", [
-    "not json",
-    "null",
-    json.dumps({"Action": "bad"}),
-    json.dumps({"Action": "pass", "Test": "T", "Elapsed": "1"}),
-])
+@pytest.mark.parametrize(
+    "output",
+    [
+        "not json",
+        "null",
+        json.dumps({"Action": "bad"}),
+        json.dumps({"Action": "pass", "Test": "T", "Elapsed": "1"}),
+    ],
+)
 def test_go_json_invalid_or_empty_output_fails_closed(output):
     assert runner._execution_evidence("go", output)[0] is None
 
@@ -311,36 +345,45 @@ def _write_junit(tmp_path, xml):
 
 
 def test_junit_parser_accepts_namespaced_suite_with_all_outcomes(tmp_path):
-    path = _write_junit(tmp_path, """
+    path = _write_junit(
+        tmp_path,
+        """
     <testsuite xmlns="urn:junit" tests="3" failures="1" errors="1" skipped="1">
       <testcase name="fail"><failure/></testcase>
       <testcase name="error"><error/></testcase>
       <testcase name="skip"><skipped/></testcase>
     </testsuite>
-    """)
+    """,
+    )
     assert runner._parse_junit_xml(path) == (3, 2, 1)
 
 
 def test_junit_parser_accepts_testsuites_collection(tmp_path):
-    path = _write_junit(tmp_path, """
+    path = _write_junit(
+        tmp_path,
+        """
     <testsuites>
       <testsuite tests="1" failures="0" errors="0" skipped="0"><testcase name="ok"/></testsuite>
       <testsuite tests="1" failures="0" errors="0" skipped="1"><testcase name="skip"><skipped/></testcase></testsuite>
     </testsuites>
-    """)
+    """,
+    )
     assert runner._parse_junit_xml(path) == (2, 0, 1)
 
 
-@pytest.mark.parametrize("xml", [
-    "<not-junit/>",
-    "<testsuites/>",
-    "<testsuite tests='x' failures='0' errors='0' skipped='0'/>",
-    "<testsuite failures='0' errors='0' skipped='0'/>",
-    "<testsuite tests='1' failures='0' errors='0' skipped='0'/>",
-    "<testsuite tests='1' failures='1' errors='0' skipped='0'><testcase/></testsuite>",
-    "<testsuite tests='1' failures='0' errors='1' skipped='0'><testcase/></testsuite>",
-    "<testsuite tests='1' failures='0' errors='0' skipped='1'><testcase/></testsuite>",
-])
+@pytest.mark.parametrize(
+    "xml",
+    [
+        "<not-junit/>",
+        "<testsuites/>",
+        "<testsuite tests='x' failures='0' errors='0' skipped='0'/>",
+        "<testsuite failures='0' errors='0' skipped='0'/>",
+        "<testsuite tests='1' failures='0' errors='0' skipped='0'/>",
+        "<testsuite tests='1' failures='1' errors='0' skipped='0'><testcase/></testsuite>",
+        "<testsuite tests='1' failures='0' errors='1' skipped='0'><testcase/></testsuite>",
+        "<testsuite tests='1' failures='0' errors='0' skipped='1'><testcase/></testsuite>",
+    ],
+)
 def test_junit_parser_rejects_invalid_structure_and_counter_mismatches(tmp_path, xml):
     with pytest.raises(ValueError):
         runner._parse_junit_xml(_write_junit(tmp_path, xml))
@@ -357,36 +400,51 @@ def _trx_xml(outcomes, counters=None, results_tag="Results"):
     counts = counters or {
         "total": str(len(outcomes)),
         "passed": str(sum(x == "Passed" for x in outcomes)),
-        "failed": str(sum(x in {"Failed", "Error", "Aborted", "Timeout", "PassedButRunAborted", "Disconnected"} for x in outcomes)),
+        "failed": str(
+            sum(x in {"Failed", "Error", "Aborted", "Timeout", "PassedButRunAborted", "Disconnected"} for x in outcomes)
+        ),
         "notExecuted": str(sum(x in {"NotExecuted", "Inconclusive", "NotRunnable"} for x in outcomes)),
     }
     attrs = " ".join(f'{key}="{value}"' for key, value in counts.items())
     results = "".join(f'<UnitTestResult outcome="{x}"/>' for x in outcomes)
-    return f'<TestRun><ResultSummary><Counters {attrs}/></ResultSummary><{results_tag}>{results}</{results_tag}></TestRun>'
+    return (
+        f"<TestRun><ResultSummary><Counters {attrs}/></ResultSummary><{results_tag}>{results}</{results_tag}></TestRun>"
+    )
 
 
 def test_trx_parser_accepts_all_supported_outcome_categories(tmp_path):
     outcomes = [
-        "Passed", "Failed", "Error", "Aborted", "Timeout", "PassedButRunAborted",
-        "Disconnected", "NotExecuted", "Inconclusive", "NotRunnable",
+        "Passed",
+        "Failed",
+        "Error",
+        "Aborted",
+        "Timeout",
+        "PassedButRunAborted",
+        "Disconnected",
+        "NotExecuted",
+        "Inconclusive",
+        "NotRunnable",
     ]
     path = _write_junit(tmp_path, _trx_xml(outcomes))
     assert runner._parse_trx(path) == (10, 6, 3)
 
 
-@pytest.mark.parametrize("xml", [
-    "<not-test-run/>",
-    "<TestRun/>",
-    "<TestRun><ResultSummary/><ResultSummary/></TestRun>",
-    "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/><Counters total='1' passed='1' failed='0'/></ResultSummary></TestRun>",
-    "<TestRun><ResultSummary><Counters total='x' passed='1' failed='0'/></ResultSummary></TestRun>",
-    "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0' custom='-1'/></ResultSummary></TestRun>",
-    "<TestRun><ResultSummary><Counters total='0' passed='0' failed='0'/></ResultSummary><Results/></TestRun>",
-    "<TestRun><ResultSummary><Counters total='2' passed='1' failed='0'/></ResultSummary><Results><UnitTestResult outcome='Passed'/></Results></TestRun>",
-    "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/></ResultSummary><OtherResults/></TestRun>",
-    "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/></ResultSummary><Results><Unknown/></Results></TestRun>",
-    "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/></ResultSummary><Results><UnitTestResult outcome='Mystery'/></Results></TestRun>",
-])
+@pytest.mark.parametrize(
+    "xml",
+    [
+        "<not-test-run/>",
+        "<TestRun/>",
+        "<TestRun><ResultSummary/><ResultSummary/></TestRun>",
+        "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/><Counters total='1' passed='1' failed='0'/></ResultSummary></TestRun>",
+        "<TestRun><ResultSummary><Counters total='x' passed='1' failed='0'/></ResultSummary></TestRun>",
+        "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0' custom='-1'/></ResultSummary></TestRun>",
+        "<TestRun><ResultSummary><Counters total='0' passed='0' failed='0'/></ResultSummary><Results/></TestRun>",
+        "<TestRun><ResultSummary><Counters total='2' passed='1' failed='0'/></ResultSummary><Results><UnitTestResult outcome='Passed'/></Results></TestRun>",
+        "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/></ResultSummary><OtherResults/></TestRun>",
+        "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/></ResultSummary><Results><Unknown/></Results></TestRun>",
+        "<TestRun><ResultSummary><Counters total='1' passed='1' failed='0'/></ResultSummary><Results><UnitTestResult outcome='Mystery'/></Results></TestRun>",
+    ],
+)
 def test_trx_parser_rejects_malformed_reports(tmp_path, xml):
     with pytest.raises(ValueError):
         runner._parse_trx(_write_junit(tmp_path, xml))
@@ -536,7 +594,11 @@ def test_execution_evidence_handles_unexpected_numeric_capture(monkeypatch):
 def test_native_report_evidence_rejects_non_native_language(tmp_path):
     unit = runner.ProjectUnit(tmp_path, "python")
     assert runner._native_report_evidence("python", tmp_path, unit, [unit], {}) == (
-        None, None, None, None, "No native report adapter is registered."
+        None,
+        None,
+        None,
+        None,
+        "No native report adapter is registered.",
     )
 
 
@@ -544,7 +606,9 @@ def test_native_report_evidence_rejects_stale_symlink_nested_and_outside_reports
     report_dir = tmp_path / "target" / "surefire-reports"
     report_dir.mkdir(parents=True)
     valid = report_dir / "TEST-valid.xml"
-    valid.write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase/></testsuite>', encoding="utf-8")
+    valid.write_text(
+        '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase/></testsuite>', encoding="utf-8"
+    )
     outside = tmp_path.parent / (tmp_path.name + "-outside")
     outside.mkdir()
     external_report = outside / "TEST-external.xml"
@@ -559,9 +623,16 @@ def test_native_report_evidence_rejects_stale_symlink_nested_and_outside_reports
     monkeypatch.setattr(Path, "is_symlink", lambda path: path == symlink or original_is_symlink(path))
     unit = runner.ProjectUnit(tmp_path, "java")
     nested_unit = runner.ProjectUnit(tmp_path / "nested", "java")
-    monkeypatch.setattr(runner, "_native_report_paths", lambda language, root: [
-        valid, external_report, nested_report, symlink,
-    ])
+    monkeypatch.setattr(
+        runner,
+        "_native_report_paths",
+        lambda language, root: [
+            valid,
+            external_report,
+            nested_report,
+            symlink,
+        ],
+    )
     result = runner._native_report_evidence("java", tmp_path, unit, [unit, nested_unit], {})
     assert result[:4] == (1, 0, 0, 1)
     assert "TEST-valid.xml" in result[4]
@@ -570,7 +641,9 @@ def test_native_report_evidence_rejects_stale_symlink_nested_and_outside_reports
 
 def test_native_report_evidence_returns_no_fresh_report_and_handles_oserror(tmp_path, monkeypatch):
     report = tmp_path / "TEST-report.xml"
-    report.write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase/></testsuite>', encoding="utf-8")
+    report.write_text(
+        '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase/></testsuite>', encoding="utf-8"
+    )
     unit = runner.ProjectUnit(tmp_path, "java")
     monkeypatch.setattr(runner, "_native_report_paths", lambda language, root: [report])
     unchanged = runner._report_fingerprint(report)
@@ -602,8 +675,11 @@ def test_native_report_evidence_skips_paths_that_raise_oserror(tmp_path, monkeyp
 
 def test_terminate_process_tree_handles_posix_lookup_and_os_errors(monkeypatch):
     state = {"alive": True, "killed": 0}
-    process = SimpleNamespace(pid=123, poll=lambda: None if state["alive"] else 0,
-                              kill=lambda: state.__setitem__("killed", state["killed"] + 1))
+    process = SimpleNamespace(
+        pid=123,
+        poll=lambda: None if state["alive"] else 0,
+        kill=lambda: state.__setitem__("killed", state["killed"] + 1),
+    )
     monkeypatch.setattr(runner.os, "name", "posix")
     # os.killpg and signal.SIGKILL only exist on POSIX; raising=False keeps this
     # simulated-POSIX test runnable on Windows hosts.
@@ -621,8 +697,7 @@ def test_terminate_process_tree_handles_posix_lookup_and_os_errors(monkeypatch):
 
 def test_terminate_process_tree_posix_killpg_success_avoids_direct_kill(monkeypatch):
     calls = []
-    process = SimpleNamespace(pid=123, poll=lambda: None,
-                              kill=lambda: calls.append("direct-kill"))
+    process = SimpleNamespace(pid=123, poll=lambda: None, kill=lambda: calls.append("direct-kill"))
     monkeypatch.setattr(runner.os, "name", "posix")
     monkeypatch.setattr(runner.signal, "SIGKILL", 9, raising=False)
     monkeypatch.setattr(runner.os, "killpg", lambda pid, sig: calls.append((pid, sig)), raising=False)
@@ -634,8 +709,7 @@ def test_terminate_process_tree_posix_killpg_success_avoids_direct_kill(monkeypa
 @pytest.mark.parametrize("error", [OSError("taskkill failed"), subprocess.TimeoutExpired("taskkill", 10)])
 def test_terminate_process_tree_windows_fallback_kills_process(monkeypatch, error):
     state = {"killed": 0}
-    process = SimpleNamespace(pid=321, poll=lambda: None,
-                              kill=lambda: state.__setitem__("killed", state["killed"] + 1))
+    process = SimpleNamespace(pid=321, poll=lambda: None, kill=lambda: state.__setitem__("killed", state["killed"] + 1))
     monkeypatch.setattr(runner.os, "name", "nt")
     monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(error))
     runner._terminate_process_tree(process)
@@ -644,8 +718,7 @@ def test_terminate_process_tree_windows_fallback_kills_process(monkeypatch, erro
 
 def test_terminate_process_tree_unknown_platform_falls_back_to_direct_kill(monkeypatch):
     state = {"killed": 0}
-    process = SimpleNamespace(pid=321, poll=lambda: None,
-                              kill=lambda: state.__setitem__("killed", state["killed"] + 1))
+    process = SimpleNamespace(pid=321, poll=lambda: None, kill=lambda: state.__setitem__("killed", state["killed"] + 1))
     monkeypatch.setattr(runner.os, "name", "other")
     runner._terminate_process_tree(process)
     assert state["killed"] == 1
@@ -814,7 +887,11 @@ def test_run_checks_handles_command_failure_timeout_and_oserror(tmp_path, monkey
     monkeypatch.setattr(runner, "_run_command", lambda *a, **k: subprocess.CompletedProcess(a[0], 2, "traceback"))
     failed = runner.run_checks(tmp_path)
     assert "exit code 2" in failed["results"][0]["reason"]
-    monkeypatch.setattr(runner, "_run_command", lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("python", 1, output=b"timeout-bytes")))
+    monkeypatch.setattr(
+        runner,
+        "_run_command",
+        lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("python", 1, output=b"timeout-bytes")),
+    )
     timed_out = runner.run_checks(tmp_path)
     assert "timeout-bytes" in timed_out["results"][0]["output"]
     monkeypatch.setattr(runner, "_run_command", lambda *a, **k: (_ for _ in ()).throw(OSError("cannot launch")))
@@ -846,12 +923,14 @@ def test_run_checks_handles_native_report_failure_and_skip_only(tmp_path, monkey
     assert "No fresh java test report" in no_report["results"][0]["reason"]
     report_path = tmp_path / "target" / "surefire-reports" / "TEST-example.xml"
     report_path.parent.mkdir(parents=True)
+
     def write_skip(*args, **kwargs):
         report_path.write_text(
             '<testsuite tests="1" failures="0" errors="0" skipped="1"><testcase><skipped/></testcase></testsuite>',
             encoding="utf-8",
         )
         return subprocess.CompletedProcess(args[0], 0, "BUILD SUCCESS")
+
     monkeypatch.setattr(runner, "_run_command", write_skip)
     skipped = runner.run_checks(tmp_path)
     assert "did not establish a passing test suite" in skipped["results"][0]["reason"]
@@ -860,16 +939,32 @@ def test_run_checks_handles_native_report_failure_and_skip_only(tmp_path, monkey
 def test_render_report_details_includes_each_available_field():
     report = {
         "status": "PASS",
-        "results": [{
-            "language": "python", "status": "PASS", "project_root": "/repo",
-            "tests_passed": 2, "tests_total": 2, "tests_failed": 0, "tests_skipped": 0,
-            "execution_evidence": "pytest summary", "reason": "", "output": "2 passed",
-        }, {
-            "language": "rust", "status": "FAIL", "project_root": "",
-            "tests_passed": None, "tests_total": None, "tests_failed": None,
-            "tests_skipped": None, "execution_evidence": "", "reason": "no tests",
-            "output": "",
-        }],
+        "results": [
+            {
+                "language": "python",
+                "status": "PASS",
+                "project_root": "/repo",
+                "tests_passed": 2,
+                "tests_total": 2,
+                "tests_failed": 0,
+                "tests_skipped": 0,
+                "execution_evidence": "pytest summary",
+                "reason": "",
+                "output": "2 passed",
+            },
+            {
+                "language": "rust",
+                "status": "FAIL",
+                "project_root": "",
+                "tests_passed": None,
+                "tests_total": None,
+                "tests_failed": None,
+                "tests_skipped": None,
+                "execution_evidence": "",
+                "reason": "no tests",
+                "output": "",
+            },
+        ],
     }
     result = runner.render_report(report, details=True)
     assert "Project root: /repo" in result
@@ -886,10 +981,12 @@ def test_render_report_details_with_empty_results():
 def test_cli_main_returns_success_and_failure_statuses(monkeypatch, capsys):
     import polyguard.cli as cli
 
-    reports = iter([
-        {"status": "PASS", "results": []},
-        {"status": "FAIL", "results": []},
-    ])
+    reports = iter(
+        [
+            {"status": "PASS", "results": []},
+            {"status": "FAIL", "results": []},
+        ]
+    )
     monkeypatch.setattr(cli, "run_checks", lambda *args, **kwargs: next(reports))
     monkeypatch.setattr(cli, "render_report", lambda report, **kwargs: report["status"])
     monkeypatch.setattr(sys, "argv", ["polyguard", "--path", ".", "--details"])

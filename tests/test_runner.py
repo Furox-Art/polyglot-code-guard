@@ -52,6 +52,7 @@ def test_go_requires_a_test_function(tmp_path: Path) -> None:
     test_file.write_text("package main\nfunc TestAdd(t *testing.T) {}\n", encoding="utf-8")
     assert _has_test([test_file], "go", tmp_path)
 
+
 def test_rust_test_annotation_is_detected(tmp_path: Path) -> None:
     test_file = tmp_path / "lib.rs"
     test_file.write_text("#[test]\nfn works() {}\n", encoding="utf-8")
@@ -140,7 +141,7 @@ def test_uppercase_c_extension_is_classified_as_cpp(tmp_path: Path) -> None:
 
     source = tmp_path / "tests" / "test_math.C"
     source.parent.mkdir()
-    source.write_text('#include <cassert>\\nint main() { assert(1); }\\n', encoding="utf-8")
+    source.write_text("#include <cassert>\\nint main() { assert(1); }\\n", encoding="utf-8")
     assert _native_test_source(source, "cpp", tmp_path)
     assert not _native_test_source(source, "c", tmp_path)
 
@@ -215,32 +216,20 @@ add_test(NAME cpp_test COMMAND test_cpp)
         encoding="utf-8",
     )
     files = [cmake, c_source, cpp_source]
-    c_pass = (
-        "    Start 1: c_test\n"
-        "1: Test command: /build/test_c\n"
-        "1/1 Test #1: c_test ... Passed 0.00 sec\n"
-    )
-    cpp_pass = (
-        "    Start 1: cpp_test\n"
-        "1: Test command: /build/test_cpp\n"
-        "1/1 Test #1: cpp_test ... Passed 0.00 sec\n"
-    )
+    c_pass = "    Start 1: c_test\n1: Test command: /build/test_c\n1/1 Test #1: c_test ... Passed 0.00 sec\n"
+    cpp_pass = "    Start 1: cpp_test\n1: Test command: /build/test_cpp\n1/1 Test #1: cpp_test ... Passed 0.00 sec\n"
     assert _ctest_language_evidence("c", c_pass, files, tmp_path)[0] == 1
     assert _ctest_language_evidence("cpp", cpp_pass, files, tmp_path)[0] == 1
     assert _ctest_language_evidence("c", cpp_pass, files, tmp_path)[0] is None
     assert _ctest_language_evidence("c", "no tests listed", files, tmp_path)[0] is None
-    assert _ctest_language_evidence(
-        "c", c_pass.replace("/build/test_c", '"unterminated'), files, tmp_path
-    )[0] is None
-    assert _ctest_language_evidence(
-        "c", c_pass.replace("/build/test_c", '""'), files, tmp_path
-    )[0] is None
-    assert _ctest_language_evidence(
-        "c", c_pass.replace("Passed 0.00 sec", "Failed 0.00 sec"), files, tmp_path
-    )[0] is None
-    assert _ctest_language_evidence(
-        "c", c_pass.replace("Test command: /build/test_c\n", ""), files, tmp_path
-    )[0] is None
+    assert _ctest_language_evidence("c", c_pass.replace("/build/test_c", '"unterminated'), files, tmp_path)[0] is None
+    assert _ctest_language_evidence("c", c_pass.replace("/build/test_c", '""'), files, tmp_path)[0] is None
+    assert (
+        _ctest_language_evidence("c", c_pass.replace("Passed 0.00 sec", "Failed 0.00 sec"), files, tmp_path)[0] is None
+    )
+    assert (
+        _ctest_language_evidence("c", c_pass.replace("Test command: /build/test_c\n", ""), files, tmp_path)[0] is None
+    )
     assert _ctest_language_evidence("cpp", c_pass, [cmake], tmp_path)[0] is None
 
 
@@ -249,7 +238,10 @@ def test_c_test_source_is_detected_only_with_registered_ctest(tmp_path: Path) ->
     test_file = tmp_path / "tests" / "test_math.c"
     test_file.parent.mkdir()
     test_file.write_text("#include <assert.h>\nint main(void) { assert(1 + 1 == 2); }\n", encoding="utf-8")
-    cmake.write_text("enable_testing()\nadd_executable(math_tests tests/test_math.c)\nadd_test(NAME math COMMAND math_tests)\n", encoding="utf-8")
+    cmake.write_text(
+        "enable_testing()\nadd_executable(math_tests tests/test_math.c)\nadd_test(NAME math COMMAND math_tests)\n",
+        encoding="utf-8",
+    )
     assert _has_test([cmake, test_file], "c", tmp_path)
 
 
@@ -258,7 +250,10 @@ def test_cpp_test_source_is_detected_with_registered_ctest(tmp_path: Path) -> No
     test_file = tmp_path / "tests" / "test_math.cpp"
     test_file.parent.mkdir()
     test_file.write_text("#include <cassert>\nint main() { assert(1 + 1 == 2); }\n", encoding="utf-8")
-    cmake.write_text("enable_testing()\nadd_executable(math_tests tests/test_math.cpp)\nadd_test(NAME math COMMAND math_tests)\n", encoding="utf-8")
+    cmake.write_text(
+        "enable_testing()\nadd_executable(math_tests tests/test_math.cpp)\nadd_test(NAME math COMMAND math_tests)\n",
+        encoding="utf-8",
+    )
     assert _has_test([cmake, test_file], "cpp", tmp_path)
 
 
@@ -319,13 +314,15 @@ def test_go_json_evidence_rejects_non_object_event() -> None:
 
 
 def test_go_json_evidence_rejects_skip_events_alongside_passes() -> None:
-    output = "\n".join([
-        json.dumps({"Action": "run", "Test": "TestIncluded"}),
-        json.dumps({"Action": "pass", "Test": "TestIncluded", "Elapsed": 0.001}),
-        json.dumps({"Action": "run", "Test": "TestOptional"}),
-        json.dumps({"Action": "skip", "Test": "TestOptional"}),
-        json.dumps({"Action": "pass", "Package": "example"}),
-    ])
+    output = "\n".join(
+        [
+            json.dumps({"Action": "run", "Test": "TestIncluded"}),
+            json.dumps({"Action": "pass", "Test": "TestIncluded", "Elapsed": 0.001}),
+            json.dumps({"Action": "run", "Test": "TestOptional"}),
+            json.dumps({"Action": "skip", "Test": "TestOptional"}),
+            json.dumps({"Action": "pass", "Package": "example"}),
+        ]
+    )
     assert _execution_evidence("go", output)[0] is None
 
 
@@ -344,11 +341,13 @@ def test_go_json_evidence_rejects_invalid_event_fields() -> None:
 
 
 def test_go_json_evidence_counts_pass_events() -> None:
-    output = "\n".join([
-        json.dumps({"Action": "run", "Test": "TestAdd"}),
-        json.dumps({"Action": "pass", "Test": "TestAdd", "Elapsed": 0.001}),
-        json.dumps({"Action": "pass", "Package": "example"}),
-    ])
+    output = "\n".join(
+        [
+            json.dumps({"Action": "run", "Test": "TestAdd"}),
+            json.dumps({"Action": "pass", "Test": "TestAdd", "Elapsed": 0.001}),
+            json.dumps({"Action": "pass", "Package": "example"}),
+        ]
+    )
     assert _execution_evidence("go", output)[0] == 1
     assert _execution_evidence("go", json.dumps({"Action": "pass", "Package": "example"}))[0] is None
 
@@ -358,15 +357,15 @@ def test_ctest_evidence_requires_real_passed_test_records() -> None:
 
     output = "1/1 Test #1: math ... Passed 0.00 sec\n100% tests passed, 0 tests failed out of 1"
     assert _execution_evidence("c", output)[0] == 1
-    assert _execution_evidence(
-        "cpp",
-        "1/2 Test #1: a ... Passed 0.00 sec\n2/2 Test #2: b ... Passed 0.00 sec",
-    )[0] == 2
-
-    skipped_named_passed = (
-        "1/1 Test #1: Passed ...***Skipped 0.00 sec\n"
-        "100% tests passed, 0 tests failed out of 1"
+    assert (
+        _execution_evidence(
+            "cpp",
+            "1/2 Test #1: a ... Passed 0.00 sec\n2/2 Test #2: b ... Passed 0.00 sec",
+        )[0]
+        == 2
     )
+
+    skipped_named_passed = "1/1 Test #1: Passed ...***Skipped 0.00 sec\n100% tests passed, 0 tests failed out of 1"
     assert _execution_evidence("c", skipped_named_passed)[0] is None
     assert _execution_evidence("cpp", skipped_named_passed)[0] is None
     disabled = "1/1 Test #1: math ...***Not Run (Disabled) 0.00 sec"
@@ -374,8 +373,7 @@ def test_ctest_evidence_requires_real_passed_test_records() -> None:
     assert _execution_evidence("cpp", disabled)[0] is None
 
     skipped_only = (
-        "100% tests passed, 0 tests failed out of 1\n"
-        "The following tests did not run:\n  1 - skipped_test (Skipped)"
+        "100% tests passed, 0 tests failed out of 1\nThe following tests did not run:\n  1 - skipped_test (Skipped)"
     )
     assert _execution_evidence("c", skipped_only)[0] is None
     assert _execution_evidence("cpp", skipped_only)[0] is None
@@ -410,13 +408,25 @@ def test_ctest_evidence_requires_real_passed_test_records() -> None:
 
 def test_node_test_file_snapshot_covers_default_discovery_names(tmp_path: Path) -> None:
     file_records = [
-        "test.js", "test.cjs", "test.mjs",
-        "sample-test.js", "sample-test.cjs", "sample-test.mjs",
-        "sample_test.js", "test-example.js", "sample.test.js",
-        "sample.test.cjs", "sample.test.mjs",
-        "test/helper.js", "nested/test/helper.cjs",
-        "sample.test.ts", "sample-test.cts", "sample_test.mts",
-        "test/helper.ts", "test/helper.cts", "test/helper.mts",
+        "test.js",
+        "test.cjs",
+        "test.mjs",
+        "sample-test.js",
+        "sample-test.cjs",
+        "sample-test.mjs",
+        "sample_test.js",
+        "test-example.js",
+        "sample.test.js",
+        "sample.test.cjs",
+        "sample.test.mjs",
+        "test/helper.js",
+        "nested/test/helper.cjs",
+        "sample.test.ts",
+        "sample-test.cts",
+        "sample_test.mts",
+        "test/helper.ts",
+        "test/helper.cts",
+        "test/helper.mts",
     ]
     files = []
     for relative in file_records:
@@ -429,9 +439,15 @@ def test_node_test_file_snapshot_covers_default_discovery_names(tmp_path: Path) 
     assert _node_test_file_paths(tmp_path, [tmp_path.parent / "outside.test.js"]) == set()
 
     not_default_files = [
-        "tests/ordinary.js", "spec/example.spec.js", "production/app.js",
-        "helper.jsx", "view.tsx", "src/test-helper.jsx",
-        "TEST.js", "Foo.TEST.js", "Test/helper.js",
+        "tests/ordinary.js",
+        "spec/example.spec.js",
+        "production/app.js",
+        "helper.jsx",
+        "view.tsx",
+        "src/test-helper.jsx",
+        "TEST.js",
+        "Foo.TEST.js",
+        "Test/helper.js",
     ]
     paths = []
     for relative in not_default_files:
@@ -445,21 +461,18 @@ def test_node_test_file_snapshot_covers_default_discovery_names(tmp_path: Path) 
 def test_javascript_has_test_recognizes_node_default_file_names(tmp_path: Path) -> None:
     root_test = tmp_path / "test.js"
     root_test.write_text(
-        "const test = require('node:test');\n"
-        "test('root test works', () => {});\n",
+        "const test = require('node:test');\ntest('root test works', () => {});\n",
         encoding="utf-8",
     )
     type_commonjs = tmp_path / "sample-test.cts"
     type_commonjs.write_text(
-        "const test = require('node:test');\n"
-        "test('commonjs type test works', () => {});\n",
+        "const test = require('node:test');\ntest('commonjs type test works', () => {});\n",
         encoding="utf-8",
     )
     type_module = tmp_path / "nested" / "test" / "helper.mts"
     type_module.parent.mkdir(parents=True)
     type_module.write_text(
-        "import { test } from 'node:test';\n"
-        "test('module type test works', () => {});\n",
+        "import { test } from 'node:test';\ntest('module type test works', () => {});\n",
         encoding="utf-8",
     )
     assert _has_test([root_test], "javascript", tmp_path)
@@ -479,19 +492,17 @@ def test_javascript_node_junit_requires_actual_subtest_records(tmp_path: Path) -
     empty_report = (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<testsuites><testcase name="tests/empty.test.js" time="0.01" classname="test"/>'
-        '</testsuites>'
+        "</testsuites>"
     )
     assert _execution_evidence("javascript", empty_report, tmp_path, node_test_files)[0] is None
 
     absolute_file_report = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        f'<testsuites><testcase name="{empty_file.as_posix()}"/></testsuites>'
+        f'<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="{empty_file.as_posix()}"/></testsuites>'
     )
     assert _execution_evidence("javascript", absolute_file_report, tmp_path, node_test_files)[0] is None
 
     dot_relative_file_report = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<testsuites><testcase name="./tests/empty.test.js"/></testsuites>'
+        '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="./tests/empty.test.js"/></testsuites>'
     )
     assert _execution_evidence("javascript", dot_relative_file_report, tmp_path, node_test_files)[0] is None
 
@@ -504,7 +515,7 @@ def test_javascript_node_junit_requires_actual_subtest_records(tmp_path: Path) -
     real_report = (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<testsuites><testcase name="tests/real.test.js" time="0.01" classname="test"/>'
-        '</testsuites>'
+        "</testsuites>"
     )
     # A real test can legitimately be named like a test-file path. It is
     # retained unless that exact path was discovered as a physical file.
@@ -524,10 +535,10 @@ def test_javascript_node_junit_rejects_invalid_and_skipped_reports(tmp_path: Pat
 
     failed_or_skipped = (
         '<?xml version="1.0" encoding="utf-8"?>'
-        '<testsuites>'
+        "<testsuites>"
         '<testcase name="failed"><failure/></testcase>'
         '<testcase name="skipped"><skipped/></testcase>'
-        '</testsuites>'
+        "</testsuites>"
     )
     assert _execution_evidence("javascript", failed_or_skipped, tmp_path)[0] is None
 
@@ -535,31 +546,27 @@ def test_javascript_node_junit_rejects_invalid_and_skipped_reports(tmp_path: Pat
         '<?xml version="1.0" encoding="utf-8"?>'
         '<testsuites tests="2" skipped="1">'
         '<testcase name="passed"/><testcase name="skipped"><skipped/></testcase>'
-        '</testsuites>'
+        "</testsuites>"
     )
     assert _execution_evidence("javascript", mixed_pass_and_skip, tmp_path)[0] is None
 
     unnamed_case = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<testsuites><testcase time="0.01" classname="test"/></testsuites>'
+        '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase time="0.01" classname="test"/></testsuites>'
     )
     assert _execution_evidence("javascript", unnamed_case, tmp_path)[0] is None
 
     passed_without_root = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<testsuites><testcase name="actual test"/></testsuites>'
+        '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="actual test"/></testsuites>'
     )
     assert _execution_evidence("javascript", passed_without_root)[0] == 1
 
     missing_file_record = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<testsuites><testcase name="tests/deleted.test.js"/></testsuites>'
+        '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="tests/deleted.test.js"/></testsuites>'
     )
     assert _execution_evidence("javascript", missing_file_record, tmp_path, {"tests/deleted.test.js"})[0] is None
 
     missing_spec_record = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<testsuites><testcase name="outside-test.ts"/></testsuites>'
+        '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="outside-test.ts"/></testsuites>'
     )
     assert _execution_evidence("javascript", missing_spec_record, tmp_path, {"outside-test.ts"})[0] is None
 
@@ -569,10 +576,7 @@ def test_javascript_node_junit_rejects_invalid_and_skipped_reports(tmp_path: Pat
     )
     assert _execution_evidence("javascript", mixed_missing_name, tmp_path)[0] is None
 
-    whitespace_name = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<testsuites><testcase name="   "/></testsuites>'
-    )
+    whitespace_name = '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="   "/></testsuites>'
     assert _execution_evidence("javascript", whitespace_name, tmp_path)[0] is None
 
 
@@ -612,9 +616,7 @@ def _node_project(root: Path) -> None:
     (root / "package.json").write_text('{"name":"polyguard-large","version":"1.0.0"}\n', encoding="utf-8")
     test_file = root / "tests" / "large.test.js"
     test_file.parent.mkdir(parents=True, exist_ok=True)
-    test_file.write_text(
-        "const test = require('node:test');\ntest('works', () => {});\n", encoding="utf-8"
-    )
+    test_file.write_text("const test = require('node:test');\ntest('works', () => {});\n", encoding="utf-8")
 
 
 def test_javascript_evidence_is_parsed_from_the_full_capture(tmp_path: Path, monkeypatch) -> None:
@@ -626,7 +628,8 @@ def test_javascript_evidence_is_parsed_from_the_full_capture(tmp_path: Path, mon
     assert len(report_xml) > 12000
 
     monkeypatch.setattr(
-        runner, "_run_command",
+        runner,
+        "_run_command",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=report_xml),
     )
     monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
@@ -646,7 +649,8 @@ def test_javascript_empty_runner_output_fails_closed(tmp_path: Path, monkeypatch
 
     _node_project(tmp_path)
     monkeypatch.setattr(
-        runner, "_run_command",
+        runner,
+        "_run_command",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=""),
     )
     monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
@@ -666,7 +670,8 @@ def test_javascript_skipped_only_runner_output_fails_closed(tmp_path: Path, monk
         '<testcase name="case 1"><skipped type="skipped"/></testcase></testsuites>'
     )
     monkeypatch.setattr(
-        runner, "_run_command",
+        runner,
+        "_run_command",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=skipped_only),
     )
     monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
@@ -703,9 +708,7 @@ def test_javascript_runner_evidence_requires_positive_summary(tmp_path: Path) ->
     assert passed is None
     assert "positive passing-test count" in reason
     assert _javascript_runner_evidence("unknown", "1 passing", tmp_path, set())[0] is None
-    passed, reason = _javascript_runner_evidence(
-        "mocha", "2 passing\n0 failing", tmp_path, set()
-    )
+    passed, reason = _javascript_runner_evidence("mocha", "2 passing\n0 failing", tmp_path, set())
     assert passed == 2
     assert reason.startswith("mocha:")
 
@@ -766,9 +769,7 @@ def test_javascript_mocha_failure_cannot_be_masked_by_passed_count(
     from types import SimpleNamespace
     import polyguard.runner as runner
 
-    (tmp_path / "package.json").write_text(
-        json.dumps({"devDependencies": {"mocha": "*"}}), encoding="utf-8"
-    )
+    (tmp_path / "package.json").write_text(json.dumps({"devDependencies": {"mocha": "*"}}), encoding="utf-8")
     tests = tmp_path / "tests"
     tests.mkdir()
     (tests / "sample.test.js").write_text(
@@ -778,9 +779,7 @@ def test_javascript_mocha_failure_cannot_be_masked_by_passed_count(
     monkeypatch.setattr(
         runner,
         "_run_command",
-        lambda command, **kwargs: SimpleNamespace(
-            returncode=0, stdout="1 passing (1ms)\n1 failing\n"
-        ),
+        lambda command, **kwargs: SimpleNamespace(returncode=0, stdout="1 passing (1ms)\n1 failing\n"),
     )
     monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
     report = runner.run_checks(tmp_path)
@@ -792,9 +791,7 @@ def test_javascript_mocha_failure_cannot_be_masked_by_passed_count(
 def test_javascript_tap_evidence_requires_passing_tests() -> None:
     assert _execution_evidence("javascript", "# tests 2\n# pass 2\n# fail 0")[0] == 2
     assert _execution_evidence("javascript", "# tests 2\n# pass 0\n# fail 0")[0] is None
-    assert _execution_evidence(
-        "javascript", "# tests 3\n# pass 2\n# fail 0\n# skipped 1"
-    )[0] is None
+    assert _execution_evidence("javascript", "# tests 3\n# pass 2\n# fail 0\n# skipped 1")[0] is None
     assert _execution_evidence("javascript", "ok 2 - optional # SKIP not available")[0] is None
     assert _execution_evidence("javascript", "# tests 3\n# pass 2\n# fail 0\n# todo 1")[0] is None
     assert _execution_evidence("javascript", "ok 2 - optional # TODO not implemented")[0] is None
@@ -824,9 +821,7 @@ def test_javascript_frameworks_reject_mixed_skipped_tests() -> None:
         ("tap", "# tests 3\n# pass 2\n# fail 0\n# todo 1"),
     ]
     for runner_name, output in cases:
-        passed, evidence = runner._javascript_runner_evidence(
-            runner_name, output, Path.cwd(), set()
-        )
+        passed, evidence = runner._javascript_runner_evidence(runner_name, output, Path.cwd(), set())
         assert passed is None, (runner_name, evidence)
 
 
@@ -896,8 +891,7 @@ def test_config_test_patterns_must_match(tmp_path: Path) -> None:
     (tmp_path / "app.py").write_text("print('app')\n", encoding="utf-8")
     config = tmp_path / ".polyguard.toml"
     config.write_text(
-        "[checks.python]\ncommands = [['python', '-c', 'print(1)']]\n"
-        "test_patterns = ['missing/**/*.test']\n",
+        "[checks.python]\ncommands = [['python', '-c', 'print(1)']]\ntest_patterns = ['missing/**/*.test']\n",
         encoding="utf-8",
     )
     report = run_checks(tmp_path)
@@ -938,8 +932,7 @@ def test_missing_explicit_config_fails_closed(tmp_path: Path) -> None:
 def test_config_cannot_traverse_outside_project(tmp_path: Path) -> None:
     config = tmp_path / ".polyguard.toml"
     config.write_text(
-        "[checks.python]\ncommands = [['python', '-c', 'print(1)']]\n"
-        "test_patterns = ['../outside/*']\n",
+        "[checks.python]\ncommands = [['python', '-c', 'print(1)']]\ntest_patterns = ['../outside/*']\n",
         encoding="utf-8",
     )
     (tmp_path / "app.py").write_text("print('app')\n", encoding="utf-8")
@@ -977,11 +970,7 @@ def test_command_output_capture_is_bounded_and_keeps_the_tail(tmp_path: Path) ->
     import polyguard.runner as runner
 
     payload_bytes = runner.MAX_COMMAND_OUTPUT_BYTES * 5
-    script = (
-        "import sys; "
-        f"sys.stdout.write('x' * {payload_bytes}); "
-        "sys.stdout.write('\\nFINAL-OUTPUT-MARKER\\n')"
-    )
+    script = f"import sys; sys.stdout.write('x' * {payload_bytes}); sys.stdout.write('\\nFINAL-OUTPUT-MARKER\\n')"
     completed = runner._run_command([sys.executable, "-c", script], cwd=tmp_path, timeout=10)
     encoded = completed.stdout.encode("utf-8")
 
@@ -1070,6 +1059,7 @@ def test_cli_accepts_config_and_timeout() -> None:
     assert args.timeout == 12
     assert args.config == "custom.toml"
 
+
 def test_all_skipped_pytest_suite_fails_closed(tmp_path: Path) -> None:
     (tmp_path / "app.py").write_text("def add(a, b): return a + b\n", encoding="utf-8")
     tests_dir = tmp_path / "tests"
@@ -1126,8 +1116,9 @@ def test_monorepo_runs_each_language_from_its_own_project_root(tmp_path: Path, m
     report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
-    assert {(item["language"], Path(item["project_root"]).relative_to(tmp_path).as_posix())
-            for item in report["results"]} == {
+    assert {
+        (item["language"], Path(item["project_root"]).relative_to(tmp_path).as_posix()) for item in report["results"]
+    } == {
         ("python", "apps/api"),
         ("go", "services/worker"),
         ("rust", "libs/core"),
@@ -1146,15 +1137,15 @@ def test_execution_cache_is_scoped_by_language(tmp_path: Path, monkeypatch) -> N
     (tmp_path / "pyproject.toml").write_text("[project]\nname='fixture'\n", encoding="utf-8")
     (tmp_path / "go.mod").write_text("module example.test/cache\ngo 1.22\n", encoding="utf-8")
     (tmp_path / "test_app.py").write_text("def test_ok(): assert True\n", encoding="utf-8")
-    (tmp_path / "main_test.go").write_text(
-        "package main\nfunc TestCache(t *testing.T) {}\n", encoding="utf-8"
-    )
+    (tmp_path / "main_test.go").write_text("package main\nfunc TestCache(t *testing.T) {}\n", encoding="utf-8")
     monkeypatch.setattr(
-        runner, "_default_plans",
+        runner,
+        "_default_plans",
         lambda root, files: {"go": [["fake-test"]], "python": [["fake-test"]]},
     )
     monkeypatch.setattr(
-        runner, "_run_command",
+        runner,
+        "_run_command",
         lambda command, **kwargs: SimpleNamespace(
             returncode=0, stdout=json.dumps({"Action": "pass", "Test": "TestCache"})
         ),
@@ -1232,7 +1223,8 @@ def test_tests_missing_from_parent_project_is_not_hidden_by_nested_package(tmp_p
     (tests_dir / "test_api.py").write_text("def test_ok(): assert True\n", encoding="utf-8")
 
     monkeypatch.setattr(
-        runner, "_run_command",
+        runner,
+        "_run_command",
         lambda command, *, cwd, **kwargs: SimpleNamespace(
             returncode=0, stdout="1 passed" if "pytest" in command else ""
         ),
@@ -1290,7 +1282,7 @@ def test_junit_xml_counts_pass_fail_and_skip(tmp_path: Path) -> None:
         '<testsuite name="suite" tests="3" failures="1" errors="0" skipped="1">'
         '<testcase name="pass"/><testcase name="fail"><failure/></testcase>'
         '<testcase name="skip"><skipped/></testcase>'
-        '</testsuite></testsuites>',
+        "</testsuite></testsuites>",
         encoding="utf-8",
     )
     assert _parse_junit_xml(report) == (3, 1, 1)
@@ -1367,9 +1359,7 @@ def test_csharp_all_skipped_trx_report_fails_closed(tmp_path: Path, monkeypatch)
     assert report["results"][0]["tests_skipped"] == 1
 
 
-def test_csharp_mixed_pass_and_skip_trx_report_fails_closed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_csharp_mixed_pass_and_skip_trx_report_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
     import polyguard.runner as runner
 
@@ -1408,12 +1398,14 @@ def test_javascript_workspace_runs_once_from_workspace_root(tmp_path: Path, monk
     import polyguard.runner as runner
 
     (tmp_path / "package.json").write_text(
-        json.dumps({
-            "name": "root-workspace",
-            "private": True,
-            "workspaces": ["packages/*"],
-            "scripts": {"test": "echo root"},
-        }),
+        json.dumps(
+            {
+                "name": "root-workspace",
+                "private": True,
+                "workspaces": ["packages/*"],
+                "scripts": {"test": "echo root"},
+            }
+        ),
         encoding="utf-8",
     )
     package = tmp_path / "packages" / "api"
@@ -1449,7 +1441,9 @@ def test_javascript_workspace_runs_once_from_workspace_root(tmp_path: Path, monk
     assert Path(report["results"][0]["project_root"]) == tmp_path
     assert len(calls) == 1
     assert calls[0][0] == [
-        "node", "--test", "--test-reporter=junit",
+        "node",
+        "--test",
+        "--test-reporter=junit",
         str((tmp_path / "packages/api/test/api.test.js").resolve()),
     ]
     assert calls[0][0][0] != "npm"
@@ -1486,9 +1480,14 @@ def test_javascript_ignores_arbitrary_npm_test_script(tmp_path: Path, monkeypatc
     report = runner.run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
-    assert calls == [[
-        "node", "--test", "--test-reporter=junit", str((tmp_path / "test/math.test.js").resolve()),
-    ]]
+    assert calls == [
+        [
+            "node",
+            "--test",
+            "--test-reporter=junit",
+            str((tmp_path / "test/math.test.js").resolve()),
+        ]
+    ]
     assert report["results"][0]["tests_passed"] == 1
 
 
@@ -1537,7 +1536,7 @@ def test_dotnet_does_not_hide_project_missing_from_solution(tmp_path: Path) -> N
     (tmp_path / "Workspace.sln").write_text(
         'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Included", '
         '"included\\Included.csproj", "{11111111-1111-1111-1111-111111111111}"\n'
-        'EndProject\n',
+        "EndProject\n",
         encoding="utf-8",
     )
     included = tmp_path / "included"
@@ -1563,9 +1562,7 @@ def test_config_test_patterns_cannot_match_nested_child_tests(tmp_path: Path) ->
     (child / "tests" / "test_api.py").write_text("def test_api(): assert True\n", encoding="utf-8")
     config = tmp_path / ".polyguard.toml"
     config.write_text(
-        "[checks.python]\n"
-        f"commands = [[{sys.executable!r}, '-c', 'print(1)']]\n"
-        "test_patterns = ['**/test_api.py']\n",
+        f"[checks.python]\ncommands = [[{sys.executable!r}, '-c', 'print(1)']]\ntest_patterns = ['**/test_api.py']\n",
         encoding="utf-8",
     )
 
@@ -1622,9 +1619,7 @@ def _cargo_workspace_fixture(root: Path, manifest: str) -> None:
             f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n',
             encoding="utf-8",
         )
-        (crate / "src" / "lib.rs").write_text(
-            "#[cfg(test)] mod tests { #[test] fn works() {} }\n", encoding="utf-8"
-        )
+        (crate / "src" / "lib.rs").write_text("#[cfg(test)] mod tests { #[test] fn works() {} }\n", encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -1654,9 +1649,7 @@ def _cargo_workspace_fixture(root: Path, manifest: str) -> None:
         ('workspace = "not-a-table"\n', set()),
     ],
 )
-def test_cargo_workspace_exclude_follows_cargo_semantics(
-    tmp_path: Path, manifest: str, expected: set[str]
-) -> None:
+def test_cargo_workspace_exclude_follows_cargo_semantics(tmp_path: Path, manifest: str, expected: set[str]) -> None:
     import polyguard.runner as runner
 
     _cargo_workspace_fixture(tmp_path, manifest)
@@ -1664,9 +1657,7 @@ def test_cargo_workspace_exclude_follows_cargo_semantics(
     assert {path.name for path in members} == expected
 
 
-def test_cargo_excluded_crate_is_tested_as_an_independent_package(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_cargo_excluded_crate_is_tested_as_an_independent_package(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
     import polyguard.runner as runner
 
@@ -1743,7 +1734,10 @@ def test_gradle_settings_aggregator_runs_once_at_root(tmp_path: Path, monkeypatc
     from types import SimpleNamespace
     import polyguard.runner as runner
 
-    (tmp_path / "settings.gradle").write_text('rootProject.name = "workspace"\ninclude(\n    ":api"\n)\nproject(":api").projectDir = file("modules/api")\n', encoding="utf-8")
+    (tmp_path / "settings.gradle").write_text(
+        'rootProject.name = "workspace"\ninclude(\n    ":api"\n)\nproject(":api").projectDir = file("modules/api")\n',
+        encoding="utf-8",
+    )
     member = tmp_path / "modules" / "api"
     test_file = member / "src" / "test" / "java" / "ApiTest.java"
     test_file.parent.mkdir(parents=True)
@@ -1779,16 +1773,18 @@ def test_dotnet_solution_runs_child_projects_once(tmp_path: Path, monkeypatch) -
     import polyguard.runner as runner
 
     (tmp_path / "Workspace.sln").write_text(
-        'Microsoft Visual Studio Solution File\n'
+        "Microsoft Visual Studio Solution File\n"
         'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Api.Tests", '
         '"tests\\Api.Tests\\Api.Tests.csproj", "{11111111-1111-1111-1111-111111111111}"\n'
-        'EndProject\n',
+        "EndProject\n",
         encoding="utf-8",
     )
     member = tmp_path / "tests" / "Api.Tests"
     member.mkdir(parents=True)
     (member / "Api.Tests.csproj").write_text("<Project />", encoding="utf-8")
-    (member / "AdditionTests.cs").write_text("public class AdditionTests { [Fact] public void Works() {} }", encoding="utf-8")
+    (member / "AdditionTests.cs").write_text(
+        "public class AdditionTests { [Fact] public void Works() {} }", encoding="utf-8"
+    )
     calls = []
 
     def fake_run(command, *, cwd, **kwargs):
@@ -1832,7 +1828,8 @@ def test_java_native_report_must_be_created_during_current_run(tmp_path: Path, m
 
     monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
     monkeypatch.setattr(
-        runner, "_run_command",
+        runner,
+        "_run_command",
         lambda command, **kwargs: SimpleNamespace(returncode=0, stdout="BUILD SUCCESS"),
     )
     report = runner.run_checks(tmp_path)
@@ -1847,7 +1844,7 @@ def test_junit_aggregate_counters_without_testcases_are_not_evidence(tmp_path: P
     report.write_text(
         '<testsuites tests="8" failures="0" errors="0" skipped="0">'
         '<testsuite name="empty" tests="8" failures="0" errors="0" skipped="0"/>'
-        '</testsuites>',
+        "</testsuites>",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="counter does not match testcase records"):
@@ -1864,16 +1861,14 @@ def test_native_report_parsers_reject_wrong_roots_and_invalid_trx_counters(tmp_p
 
     trx = tmp_path / "bad.trx"
     trx.write_text(
-        '<TestRun><ResultSummary><Counters total="-1" passed="1" failed="0"/>'
-        '</ResultSummary></TestRun>',
+        '<TestRun><ResultSummary><Counters total="-1" passed="1" failed="0"/></ResultSummary></TestRun>',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="required counters|negative"):
         _parse_trx(trx)
 
     trx.write_text(
-        '<TestRun><ResultSummary><Counters total="1" failed="0"/>'
-        '</ResultSummary></TestRun>',
+        '<TestRun><ResultSummary><Counters total="1" failed="0"/></ResultSummary></TestRun>',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="required counters"):
@@ -1885,8 +1880,7 @@ def test_native_report_parsers_reject_result_record_mismatches(tmp_path: Path) -
 
     junit = tmp_path / "mismatch.xml"
     junit.write_text(
-        '<testsuite tests="1" failures="1" errors="0" skipped="0">'
-        '<testcase name="ok"/></testsuite>',
+        '<testsuite tests="1" failures="1" errors="0" skipped="0"><testcase name="ok"/></testsuite>',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="failure/error counters"):
@@ -1955,9 +1949,7 @@ def test_windows_gradle_wrapper_uses_cmd(tmp_path: Path, monkeypatch) -> None:
     (tmp_path / "settings.gradle").write_text("rootProject.name='fixture'\n", encoding="utf-8")
     (tmp_path / "gradlew.bat").write_text("@echo off\n", encoding="utf-8")
     monkeypatch.setattr(runner.sys, "platform", "win32")
-    command = runner._default_plans(
-        tmp_path, [tmp_path / "settings.gradle", tmp_path / "gradlew.bat"]
-    )["java"][0]
+    command = runner._default_plans(tmp_path, [tmp_path / "settings.gradle", tmp_path / "gradlew.bat"])["java"][0]
     assert command[:3] == ["cmd", "/c", "gradlew.bat"]
 
 
@@ -2017,9 +2009,7 @@ def test_cmake_plan_prefers_cached_generator_over_env(tmp_path: Path, monkeypatc
 def test_cmake_plan_uses_cached_multi_config_generator_on_posix(tmp_path: Path, monkeypatch) -> None:
     build = tmp_path / ".polyguard-build"
     build.mkdir()
-    (build / "CMakeCache.txt").write_text(
-        "CMAKE_GENERATOR:INTERNAL=Visual Studio 17 2022\n", encoding="utf-8"
-    )
+    (build / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Visual Studio 17 2022\n", encoding="utf-8")
     commands = _cmake_c_plan(tmp_path, monkeypatch, os_name="posix")
     assert commands[2][-2:] == ["-C", "Debug"]
 
@@ -2049,8 +2039,7 @@ def test_ctest_language_evidence_accepts_msvc_debug_config_records(tmp_path: Pat
     c_source = tests / "test_math.c"
     c_source.write_text("#include <assert.h>\nint main(void) { assert(1); }\n", encoding="utf-8")
     cmake.write_text(
-        "enable_testing()\nadd_executable(test_math tests/test_math.c)\n"
-        "add_test(NAME c_math COMMAND test_math)\n",
+        "enable_testing()\nadd_executable(test_math tests/test_math.c)\nadd_test(NAME c_math COMMAND test_math)\n",
         encoding="utf-8",
     )
     msvc_pass = (
@@ -2120,7 +2109,8 @@ def test_mixed_c_cpp_cmake_invocation_runs_each_language_evidence_separately(tmp
 
     assert report["status"] == "PASS", report
     assert [(item["language"], item["status"], item["tests_passed"]) for item in report["results"]] == [
-        ("c", "PASS", 1), ("cpp", "PASS", 1)
+        ("c", "PASS", 1),
+        ("cpp", "PASS", 1),
     ]
     assert sum(1 for command in calls if command[0] == "ctest") == 2
 
@@ -2194,43 +2184,37 @@ def test_ruby_gemspec_alone_is_discovered(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("language", ["php", "csharp", "swift"])
-def test_nested_native_report_projects_pass_from_their_own_root(
-    tmp_path: Path, monkeypatch, language: str
-) -> None:
+def test_nested_native_report_projects_pass_from_their_own_root(tmp_path: Path, monkeypatch, language: str) -> None:
     from types import SimpleNamespace
     import polyguard.runner as runner
 
     project = tmp_path / "services" / language
     project.mkdir(parents=True)
     if language == "php":
-        (project / "composer.json").write_text(
-            '{"require-dev":{"phpunit/phpunit":"^12.0"}}', encoding="utf-8"
-        )
+        (project / "composer.json").write_text('{"require-dev":{"phpunit/phpunit":"^12.0"}}', encoding="utf-8")
         tests = project / "tests"
         tests.mkdir()
         (tests / "ExampleTest.php").write_text(
-            '<?php class ExampleTest extends \\PHPUnit\\Framework\\TestCase '
-            '{ public function testWorks(): void {} }', encoding="utf-8"
+            "<?php class ExampleTest extends \\PHPUnit\\Framework\\TestCase { public function testWorks(): void {} }",
+            encoding="utf-8",
         )
     elif language == "csharp":
-        (project / "Fixture.csproj").write_text('<Project />', encoding="utf-8")
+        (project / "Fixture.csproj").write_text("<Project />", encoding="utf-8")
         tests = project / "Tests"
         tests.mkdir()
         (tests / "ExampleTests.cs").write_text(
-            'public class ExampleTests { [Fact] public void Works() {} }', encoding="utf-8"
+            "public class ExampleTests { [Fact] public void Works() {} }", encoding="utf-8"
         )
     else:
         (project / "Package.swift").write_text(
-            '// swift-tools-version: 5.9\nimport PackageDescription\n'
+            "// swift-tools-version: 5.9\nimport PackageDescription\n"
             'let package = Package(name: "Fixture", targets: '
             '[.target(name: "Fixture"), .testTarget(name: "FixtureTests", dependencies: ["Fixture"])])\n',
             encoding="utf-8",
         )
         _swift_tests = project / "Tests" / "FixtureTests"
         _swift_tests.mkdir(parents=True)
-        (_swift_tests / "ExampleTests.swift").write_text(
-            'import Testing\n@Test func works() {}\n', encoding="utf-8"
-        )
+        (_swift_tests / "ExampleTests.swift").write_text("import Testing\n@Test func works() {}\n", encoding="utf-8")
 
     def fake_run(command, *, cwd, **kwargs):
         result_dir = Path(cwd) / ".polyguard-results"
@@ -2239,13 +2223,14 @@ def test_nested_native_report_projects_pass_from_their_own_root(
             (result_dir / "polyguard.trx").write_text(
                 '<TestRun><ResultSummary><Counters total="1" executed="1" passed="1" '
                 'failed="0" error="0" notExecuted="0" inconclusive="0" notRunnable="0"/>'
-                '</ResultSummary><Results><UnitTestResult outcome="Passed"/></Results></TestRun>', encoding="utf-8"
+                '</ResultSummary><Results><UnitTestResult outcome="Passed"/></Results></TestRun>',
+                encoding="utf-8",
             )
         elif language == "php":
             (result_dir / "phpunit.xml").write_text(
                 '<testsuites><testsuite tests="1" failures="0" errors="0" skipped="0">'
-                    '<testcase name="works"/></testsuite></testsuites>',
-                encoding="utf-8"
+                '<testcase name="works"/></testsuite></testsuites>',
+                encoding="utf-8",
             )
         output = "Test run with 1 test in 1 suite passed." if language == "swift" else "Build succeeded."
         return SimpleNamespace(returncode=0, stdout=output)

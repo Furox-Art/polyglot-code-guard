@@ -54,17 +54,26 @@ def _require_toolchains(languages: list[str]) -> None:
 def _make_project(root: Path, language: str, failing: bool = False) -> None:
     if language == "python":
         _write(root, "app.py", "def add(a, b): return a + b\n")
-        assertion = "assert add(2, 3) == 99, 'POLYGUARD_EXPECTED_ASSERTION_FAILURE'" if failing else "assert add(2, 3) == 5"
+        assertion = (
+            "assert add(2, 3) == 99, 'POLYGUARD_EXPECTED_ASSERTION_FAILURE'" if failing else "assert add(2, 3) == 5"
+        )
         _write(root, "tests/test_app.py", f"from app import add\ndef test_add(): {assertion}\n")
     elif language == "rust":
         _write(root, "Cargo.toml", '[package]\nname = "polyguard_fixture"\nversion = "0.1.0"\nedition = "2021"\n')
-        assertion = 'assert_eq!(2 + 3, 99, "POLYGUARD_EXPECTED_ASSERTION_FAILURE");' if failing else "assert_eq!(2 + 3, 5);"
+        assertion = (
+            'assert_eq!(2 + 3, 99, "POLYGUARD_EXPECTED_ASSERTION_FAILURE");' if failing else "assert_eq!(2 + 3, 5);"
+        )
         _write(root, "src/lib.rs", f"#[cfg(test)] mod tests {{ #[test] fn addition_works() {{ {assertion} }} }}\n")
     elif language == "javascript":
-        _write(root, "package.json", '{"name":"polyguard-fixture","version":"1.0.0","scripts":{"test":"node --test"}}\n')
-        assertion = 'assert.equal(2 + 3, 99, "POLYGUARD_EXPECTED_ASSERTION_FAILURE");' if failing else "assert.equal(2 + 3, 5);"
         _write(
-            root, "test/math.test.js",
+            root, "package.json", '{"name":"polyguard-fixture","version":"1.0.0","scripts":{"test":"node --test"}}\n'
+        )
+        assertion = (
+            'assert.equal(2 + 3, 99, "POLYGUARD_EXPECTED_ASSERTION_FAILURE");' if failing else "assert.equal(2 + 3, 5);"
+        )
+        _write(
+            root,
+            "test/math.test.js",
             "const test = require('node:test');\n"
             "const assert = require('node:assert/strict');\n"
             f"test('addition works', () => {{ {assertion} }});\n",
@@ -75,12 +84,15 @@ def _make_project(root: Path, language: str, failing: bool = False) -> None:
         assertion = "99" if failing else "5"
         failure_message = "POLYGUARD_EXPECTED_ASSERTION_FAILURE" if failing else "unexpected sum"
         _write(
-            root, "main_test.go",
+            root,
+            "main_test.go",
             'package main\nimport "testing"\n'
             f'func TestAdd(t *testing.T) {{ if Add(2, 3) != {assertion} {{ t.Fatal("{failure_message}") }} }}\n',
         )
     elif language == "c":
-        _write(root, "CMakeLists.txt",
+        _write(
+            root,
+            "CMakeLists.txt",
             "cmake_minimum_required(VERSION 3.16)\n"
             "project(PolyguardCFixture C)\n"
             "enable_testing()\n"
@@ -90,9 +102,15 @@ def _make_project(root: Path, language: str, failing: bool = False) -> None:
         expected = 99 if failing else 5
         failure_signal = 'fprintf(stderr, "POLYGUARD_EXPECTED_ASSERTION_FAILURE\\n"); ' if failing else ""
         assertion = f"{failure_signal}assert(2 + 3 == {expected});"
-        _write(root, "tests/test_math.c", f"#include <assert.h>\n#include <stdio.h>\nint main(void) {{ {assertion} return 0; }}\n")
+        _write(
+            root,
+            "tests/test_math.c",
+            f"#include <assert.h>\n#include <stdio.h>\nint main(void) {{ {assertion} return 0; }}\n",
+        )
     elif language == "cpp":
-        _write(root, "CMakeLists.txt",
+        _write(
+            root,
+            "CMakeLists.txt",
             "cmake_minimum_required(VERSION 3.16)\n"
             "project(PolyguardCppFixture CXX)\n"
             "enable_testing()\n"
@@ -102,19 +120,27 @@ def _make_project(root: Path, language: str, failing: bool = False) -> None:
         expected = 99 if failing else 5
         failure_signal = 'std::cerr << "POLYGUARD_EXPECTED_ASSERTION_FAILURE" << std::endl; ' if failing else ""
         assertion = f"{failure_signal}assert(2 + 3 == {expected});"
-        _write(root, "tests/test_math.cpp", f"#include <cassert>\n#include <iostream>\nint main() {{ {assertion} return 0; }}\n")
+        _write(
+            root,
+            "tests/test_math.cpp",
+            f"#include <cassert>\n#include <iostream>\nint main() {{ {assertion} return 0; }}\n",
+        )
     elif language == "ruby":
         _write(root, "Gemfile", 'source "https://rubygems.org"\n')
-        assertion = 'assert_equal 99, 2 + 3, "POLYGUARD_EXPECTED_ASSERTION_FAILURE"' if failing else "assert_equal 5, 2 + 3"
+        assertion = (
+            'assert_equal 99, 2 + 3, "POLYGUARD_EXPECTED_ASSERTION_FAILURE"' if failing else "assert_equal 5, 2 + 3"
+        )
         _write(
-            root, "test/test_math_test.rb",
+            root,
+            "test/test_math_test.rb",
             "require 'minitest/autorun'\n"
             "class MathTest < Minitest::Test\n"
             f"  def test_addition\n    {assertion}\n  end\nend\n",
         )
     elif language == "java":
         _write(
-            root, "pom.xml",
+            root,
+            "pom.xml",
             """<project xmlns="http://maven.apache.org/POM/4.0.0"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -126,17 +152,22 @@ def _make_project(root: Path, language: str, failing: bool = False) -> None:
 </project>
 """,
         )
-        _write(root, "src/main/java/org/polyguard/Math.java",
-               "package org.polyguard; public final class Math { public static int add(int a, int b) { return a + b; } }\n")
+        _write(
+            root,
+            "src/main/java/org/polyguard/Math.java",
+            "package org.polyguard; public final class Math { public static int add(int a, int b) { return a + b; } }\n",
+        )
         expected = 99 if failing else 5
         _write(
-            root, "src/test/java/org/polyguard/MathTest.java",
+            root,
+            "src/test/java/org/polyguard/MathTest.java",
             "package org.polyguard; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.assertEquals; "
             f'public class MathTest {{ @Test void additionWorks() {{ assertEquals({expected}, Math.add(2, 3), "POLYGUARD_EXPECTED_ASSERTION_FAILURE"); }} }}\n',
         )
     elif language == "csharp":
         _write(
-            root, "PolyguardFixture.Tests.csproj",
+            root,
+            "PolyguardFixture.Tests.csproj",
             """<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework><IsPackable>false</IsPackable><IsTestProject>true</IsTestProject></PropertyGroup>
   <ItemGroup>
@@ -148,23 +179,30 @@ def _make_project(root: Path, language: str, failing: bool = False) -> None:
 """,
         )
         expected = 99 if failing else 5
-        _write(root, "MathTests.cs",
-               f'using Xunit; public class MathTests {{ [Fact] public void AdditionWorks() {{ Assert.True(2 + 3 == {expected}, "POLYGUARD_EXPECTED_ASSERTION_FAILURE"); }} }}\n')
+        _write(
+            root,
+            "MathTests.cs",
+            f'using Xunit; public class MathTests {{ [Fact] public void AdditionWorks() {{ Assert.True(2 + 3 == {expected}, "POLYGUARD_EXPECTED_ASSERTION_FAILURE"); }} }}\n',
+        )
     elif language == "php":
-        _write(root, "composer.json",
-               '{"name":"polyguard/fixture","require-dev":{"phpunit/phpunit":"^12.0"}}\n')
-        _write(root, "src/Math.php",
-               "<?php namespace Polyguard; final class Math { public static function add(int $a, int $b): int { return $a + $b; } }\n")
+        _write(root, "composer.json", '{"name":"polyguard/fixture","require-dev":{"phpunit/phpunit":"^12.0"}}\n')
+        _write(
+            root,
+            "src/Math.php",
+            "<?php namespace Polyguard; final class Math { public static function add(int $a, int $b): int { return $a + $b; } }\n",
+        )
         expected = 99 if failing else 5
         _write(
-            root, "tests/MathTest.php",
+            root,
+            "tests/MathTest.php",
             "<?php require_once __DIR__ . '/../src/Math.php'; "
             f"final class MathTest extends \\PHPUnit\\Framework\\TestCase {{ public function testAddition(): void {{ "
             f"self::assertSame({expected}, \\Polyguard\\Math::add(2, 3), 'POLYGUARD_EXPECTED_ASSERTION_FAILURE'); }} }}\n",
         )
     elif language == "swift":
         _write(
-            root, "Package.swift",
+            root,
+            "Package.swift",
             """// swift-tools-version: 5.9
 import PackageDescription
 let package = Package(
@@ -177,11 +215,15 @@ let package = Package(
 )
 """,
         )
-        _write(root, "Sources/PolyguardFixture/Math.swift",
-               "public enum Math { public static func add(_ a: Int, _ b: Int) -> Int { a + b } }\n")
+        _write(
+            root,
+            "Sources/PolyguardFixture/Math.swift",
+            "public enum Math { public static func add(_ a: Int, _ b: Int) -> Int { a + b } }\n",
+        )
         expected = 99 if failing else 5
         _write(
-            root, "Tests/PolyguardFixtureTests/MathTests.swift",
+            root,
+            "Tests/PolyguardFixtureTests/MathTests.swift",
             f"""import Testing
 @testable import PolyguardFixture
 
@@ -208,8 +250,12 @@ def php_fixture_dependencies(tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
     completed = subprocess.run(
         ["composer", "install", "--no-interaction", "--prefer-dist", "--no-progress"],
-        cwd=template, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        timeout=240, check=False,
+        cwd=template,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=240,
+        check=False,
     )
     if completed.returncode:
         pytest.fail(f"Composer fixture setup failed:\n{completed.stdout}")
@@ -219,7 +265,9 @@ def php_fixture_dependencies(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _prepare_external_fixture_dependencies(
-    root: Path, language: str, php_template: Path | None = None,
+    root: Path,
+    language: str,
+    php_template: Path | None = None,
 ) -> None:
     if language == "php":
         assert php_template is not None, "PHP fixture dependencies must be prepared once per test session."
@@ -241,7 +289,9 @@ def test_real_toolchain_fixture_passes(tmp_path: Path, language: str, request: p
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_real_toolchain_fixture_fails_on_assertion(tmp_path: Path, language: str, request: pytest.FixtureRequest) -> None:
+def test_real_toolchain_fixture_fails_on_assertion(
+    tmp_path: Path, language: str, request: pytest.FixtureRequest
+) -> None:
     _require_toolchains([language])
     _make_project(tmp_path, language, failing=True)
     php_template = request.getfixturevalue("php_fixture_dependencies") if language == "php" else None
@@ -260,7 +310,11 @@ def test_node_file_without_executed_subtests_fails_closed(tmp_path: Path) -> Non
     _write(tmp_path, "package.json", '{"name":"polyguard-node-empty-fixture","version":"1.0.0"}\n')
     # Node's recursive discovery also sees generated files that Polyguard prunes.
     # The explicit fallback file list must prevent these from running.
-    _write(tmp_path, "dist/test.js", "const test = require('node:test');\nprocess.exit(0);\ntest('never runs', () => {});\n")
+    _write(
+        tmp_path,
+        "dist/test.js",
+        "const test = require('node:test');\nprocess.exit(0);\ntest('never runs', () => {});\n",
+    )
     # Exercise Node's root-level and test-directory default discovery patterns.
     for relative in ("test.js", "sample-test.js", "sample_test.js", "test-example.js", "test/helper.js"):
         _write(tmp_path, relative, "process.exit(0);\n")
@@ -305,8 +359,7 @@ def test_mixed_c_cpp_ctest_registration_is_language_specific(
         "project(PolyguardMixedFixture C CXX)\n"
         "enable_testing()\n"
         "add_executable(test_c tests/test_c.c)\n"
-        "add_executable(test_cpp tests/test_cpp.cpp)\n"
-        + registration,
+        "add_executable(test_cpp tests/test_cpp.cpp)\n" + registration,
     )
     _write(
         tmp_path,
@@ -323,14 +376,10 @@ def test_mixed_c_cpp_ctest_registration_is_language_specific(
     observed = {item["language"]: item["status"] for item in report["results"]}
     assert observed == expected, json.dumps(report, indent=2)
     assert report["status"] == "FAIL"
-    registered_result = next(
-        item for item in report["results"] if item["language"] == registered_language
-    )
+    registered_result = next(item for item in report["results"] if item["language"] == registered_language)
     assert registered_result["tests_passed"] == 1
     unregistered_language = "cpp" if registered_language == "c" else "c"
-    unregistered_result = next(
-        item for item in report["results"] if item["language"] == unregistered_language
-    )
+    unregistered_result = next(item for item in report["results"] if item["language"] == unregistered_language)
     assert unregistered_result["tests_passed"] is None
     assert "No test suite was detected" in unregistered_result["reason"]
 
@@ -392,8 +441,9 @@ def test_real_python_go_rust_monorepo_fixtures(tmp_path: Path) -> None:
 
     report = run_checks(tmp_path, timeout=240)
     assert report["status"] == "PASS", report
-    assert {(item["language"], Path(item["project_root"]).relative_to(tmp_path).as_posix())
-            for item in report["results"]} == {
+    assert {
+        (item["language"], Path(item["project_root"]).relative_to(tmp_path).as_posix()) for item in report["results"]
+    } == {
         ("python", "apps/api"),
         ("go", "services/worker"),
         ("rust", "libs/core"),
@@ -413,8 +463,9 @@ def test_real_python_rust_monorepo_fixtures(tmp_path: Path) -> None:
 
     report = run_checks(tmp_path, timeout=240)
     assert report["status"] == "PASS", report
-    assert {(item["language"], Path(item["project_root"]).relative_to(tmp_path).as_posix())
-            for item in report["results"]} == {
+    assert {
+        (item["language"], Path(item["project_root"]).relative_to(tmp_path).as_posix()) for item in report["results"]
+    } == {
         ("python", "apps/api"),
         ("rust", "libs/core"),
     }
@@ -435,13 +486,10 @@ def test_extended_language_fixture_detection(tmp_path: Path, language: str) -> N
 
 def _rust_crate(root: Path, name: str, failing: bool = False) -> None:
     _write(root, "Cargo.toml", f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n')
-    assertion = (
-        'assert_eq!(2 + 3, 99, "POLYGUARD_EXPECTED_ASSERTION_FAILURE");'
-        if failing
-        else "assert_eq!(2 + 3, 5);"
-    )
+    assertion = 'assert_eq!(2 + 3, 99, "POLYGUARD_EXPECTED_ASSERTION_FAILURE");' if failing else "assert_eq!(2 + 3, 5);"
     _write(
-        root, "src/lib.rs",
+        root,
+        "src/lib.rs",
         f"#[cfg(test)] mod tests {{ #[test] fn addition_works() {{ {assertion} }} }}\n",
     )
 
@@ -450,7 +498,8 @@ def test_cargo_workspace_exclude_matches_cargo_metadata(tmp_path: Path) -> None:
     """workspace.exclude must follow Cargo: the excluded crate is not a member."""
     _require_toolchains(["rust"])
     _write(
-        tmp_path, "Cargo.toml",
+        tmp_path,
+        "Cargo.toml",
         '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/bad"]\nresolver = "2"\n',
     )
     _rust_crate(tmp_path / "crates" / "good", "good")
@@ -458,15 +507,16 @@ def test_cargo_workspace_exclude_matches_cargo_metadata(tmp_path: Path) -> None:
 
     metadata = subprocess.run(
         ["cargo", "metadata", "--no-deps", "--format-version", "1"],
-        cwd=tmp_path, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        timeout=240, check=False,
+        cwd=tmp_path,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=240,
+        check=False,
     )
     assert metadata.returncode == 0, metadata.stdout
     data = json.loads(metadata.stdout)
-    manifest_dirs = {
-        package["id"]: Path(package["manifest_path"]).resolve().parent
-        for package in data["packages"]
-    }
+    manifest_dirs = {package["id"]: Path(package["manifest_path"]).resolve().parent for package in data["packages"]}
     cargo_members = {manifest_dirs[member] for member in data["workspace_members"]}
     good = (tmp_path / "crates" / "good").resolve()
     bad = (tmp_path / "crates" / "bad").resolve()
@@ -496,9 +546,7 @@ def _node_junit_fixture(root: Path, case_count: int, skip: bool = False) -> None
     lines = ["const test = require('node:test');"]
     for index in range(case_count):
         name = f"case {index:05d} padding {padding}"
-        lines.append(
-            f"test('{name}'{options}, () => {{ if (1 + 1 !== 2) throw new Error('bad'); }});"
-        )
+        lines.append(f"test('{name}'{options}, () => {{ if (1 + 1 !== 2) throw new Error('bad'); }});")
     _write(root, "tests/large.test.js", "\n".join(lines) + "\n")
 
 
