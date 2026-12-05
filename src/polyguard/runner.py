@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shlex
@@ -23,6 +24,8 @@ try:
 except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib  # type: ignore[no-redef, import-not-found]
 
+
+LOGGER = logging.getLogger(__name__)
 
 IGNORED_DIRS = {
     ".git",
@@ -1512,8 +1515,10 @@ def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
             # process PID is also the process-group ID. Kill the group even when
             # its leader exited but a child still holds an inherited output pipe.
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        except ProcessLookupError as exc:
+            # The process group is already gone, so there is nothing left to kill;
+            # record the race instead of swallowing it silently.
+            LOGGER.debug("Process group %s already exited before SIGKILL: %s", process.pid, exc)
         except OSError:
             if process.poll() is None:
                 process.kill()
@@ -1529,8 +1534,10 @@ def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
                 check=False,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            # taskkill can be missing, denied or time out. The direct kill below
+            # still reaps the leader, but descendants may survive, so record it.
+            LOGGER.warning("taskkill failed for process %s: %s", process.pid, exc)
     if process.poll() is None:
         process.kill()
 

@@ -8,8 +8,7 @@ import time
 
 import pytest
 
-import polyguard.runner as runner
-from polyguard.runner import run_checks
+from polyguard.runner import _run_command, run_checks
 
 
 def test_timeout_kills_descendant_after_parent_exits(tmp_path: Path) -> None:
@@ -21,7 +20,7 @@ def test_timeout_kills_descendant_after_parent_exits(tmp_path: Path) -> None:
         "open(sys.argv[1], 'w', encoding='utf-8').write(str(child.pid))"
     )
     with pytest.raises(subprocess.TimeoutExpired):
-        runner._run_command(
+        _run_command(
             [sys.executable, "-c", parent_script, str(pid_file), child_script],
             cwd=tmp_path,
             timeout=1,

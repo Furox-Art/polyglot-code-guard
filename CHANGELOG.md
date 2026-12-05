@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skip absolute Cargo/npm workspace patterns instead of aborting project discovery.
 - Terminate a timed-out command whose descendant keeps the inherited output pipe open.
 - Close the timed-out command's output pipe once the reader thread has finished.
+- Record process-tree termination failures (`killpg` on an already-exited group, `taskkill`
+  errors) through the `polyguard.runner` logger instead of swallowing them silently.
 
 ### Changed
 

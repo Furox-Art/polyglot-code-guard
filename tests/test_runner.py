@@ -1,6 +1,8 @@
 from pathlib import Path
 import json
 import os
+import shutil
+import subprocess
 import sys
 
 import pytest
@@ -621,19 +623,17 @@ def _node_project(root: Path) -> None:
 
 def test_javascript_evidence_is_parsed_from_the_full_capture(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     _node_project(tmp_path)
     report_xml = _large_node_junit_report(120)
     assert len(report_xml) > 12000
 
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=report_xml),
     )
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     result = report["results"][0]
@@ -645,16 +645,14 @@ def test_javascript_evidence_is_parsed_from_the_full_capture(tmp_path: Path, mon
 
 def test_javascript_empty_runner_output_fails_closed(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     _node_project(tmp_path)
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=""),
     )
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "FAIL", report
     assert report["results"][0]["tests_passed"] is None
@@ -662,7 +660,6 @@ def test_javascript_empty_runner_output_fails_closed(tmp_path: Path, monkeypatch
 
 def test_javascript_skipped_only_runner_output_fails_closed(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     _node_project(tmp_path)
     skipped_only = (
@@ -670,12 +667,11 @@ def test_javascript_skipped_only_runner_output_fails_closed(tmp_path: Path, monk
         '<testcase name="case 1"><skipped type="skipped"/></testcase></testsuites>'
     )
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=skipped_only),
     )
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "FAIL", report
     assert report["results"][0]["tests_passed"] is None
@@ -727,7 +723,6 @@ def test_javascript_multiple_runners_require_independent_evidence(
     expected_status: str,
 ) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "package.json").write_text(
         json.dumps({"devDependencies": {"vitest": "*", "mocha": "*"}}),
@@ -749,9 +744,9 @@ def test_javascript_multiple_runners_require_independent_evidence(
             return SimpleNamespace(returncode=0, stdout=mocha_output)
         raise AssertionError(f"Unexpected command: {command}")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == expected_status, report
     assert [command[2] for command in calls] == ["vitest", "mocha"]
@@ -767,7 +762,6 @@ def test_javascript_mocha_failure_cannot_be_masked_by_passed_count(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "package.json").write_text(json.dumps({"devDependencies": {"mocha": "*"}}), encoding="utf-8")
     tests = tmp_path / "tests"
@@ -777,12 +771,11 @@ def test_javascript_mocha_failure_cannot_be_masked_by_passed_count(
         encoding="utf-8",
     )
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda command, **kwargs: SimpleNamespace(returncode=0, stdout="1 passing (1ms)\n1 failing\n"),
     )
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "FAIL", report
     assert "reported one or more failing tests" in report["results"][0]["reason"]
@@ -809,7 +802,7 @@ def test_javascript_vitest_summary_requires_positive_test_count() -> None:
 
 
 def test_javascript_frameworks_reject_mixed_skipped_tests() -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _javascript_runner_evidence
 
     cases = [
         ("vitest", "Tests 2 passed | 1 skipped (3)"),
@@ -821,7 +814,7 @@ def test_javascript_frameworks_reject_mixed_skipped_tests() -> None:
         ("tap", "# tests 3\n# pass 2\n# fail 0\n# todo 1"),
     ]
     for runner_name, output in cases:
-        passed, evidence = runner._javascript_runner_evidence(runner_name, output, Path.cwd(), set())
+        passed, evidence = _javascript_runner_evidence(runner_name, output, Path.cwd(), set())
         assert passed is None, (runner_name, evidence)
 
 
@@ -861,10 +854,10 @@ def test_custom_success_patterns_cannot_manufacture_pass(tmp_path: Path) -> None
 
 
 def test_shipped_example_config_loads() -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _load_config
 
     example = Path(__file__).resolve().parents[1] / ".polyguard.example.toml"
-    required, checks = runner._load_config(Path.cwd(), example)
+    required, checks = _load_config(Path.cwd(), example)
     assert required == {"python"}
     assert checks["python"].commands[0][:2] == ["python3", "-m"]
     assert checks["python"].test_patterns == ["tests/test_*.py", "tests/**/*.py"]
@@ -947,14 +940,12 @@ def test_no_supported_language_fails_closed(tmp_path: Path) -> None:
 
 
 def test_verifier_crash_fails_closed_with_a_report(tmp_path: Path, monkeypatch) -> None:
-    import polyguard.runner as runner
-
     (tmp_path / "app.py").write_text("print('app')\n", encoding="utf-8")
 
     def exploding_discovery(*args, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(runner, "_discover_project_units", exploding_discovery)
+    monkeypatch.setattr("polyguard.runner._discover_project_units", exploding_discovery)
     report = run_checks(tmp_path)
     assert report["status"] == "FAIL"
     assert report["results"][0]["language"] == "project"
@@ -967,15 +958,15 @@ def test_timeout_validation_fails_closed(tmp_path: Path) -> None:
 
 
 def test_command_output_capture_is_bounded_and_keeps_the_tail(tmp_path: Path) -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import MAX_COMMAND_OUTPUT_BYTES, _run_command
 
-    payload_bytes = runner.MAX_COMMAND_OUTPUT_BYTES * 5
+    payload_bytes = MAX_COMMAND_OUTPUT_BYTES * 5
     script = f"import sys; sys.stdout.write('x' * {payload_bytes}); sys.stdout.write('\\nFINAL-OUTPUT-MARKER\\n')"
-    completed = runner._run_command([sys.executable, "-c", script], cwd=tmp_path, timeout=10)
+    completed = _run_command([sys.executable, "-c", script], cwd=tmp_path, timeout=10)
     encoded = completed.stdout.encode("utf-8")
 
     assert completed.returncode == 0
-    assert len(encoded) <= runner.MAX_COMMAND_OUTPUT_BYTES
+    assert len(encoded) <= MAX_COMMAND_OUTPUT_BYTES
     normalized_output = completed.stdout.replace("\r\n", "\n")
     assert normalized_output.endswith("\nFINAL-OUTPUT-MARKER\n")
     assert "FINAL-OUTPUT-MARKER" in normalized_output
@@ -987,7 +978,7 @@ def test_timeout_returns_when_a_descendant_keeps_the_output_pipe_open(
     import subprocess
     import time
 
-    import polyguard.runner as runner
+    from polyguard.runner import _run_command
 
     pid_file = tmp_path / "descendant.pid"
     descendant_script = "import time; time.sleep(60)"
@@ -999,7 +990,7 @@ def test_timeout_returns_when_a_descendant_keeps_the_output_pipe_open(
     )
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        runner._run_command(
+        _run_command(
             [sys.executable, "-c", parent_script, str(pid_file), descendant_script],
             cwd=tmp_path,
             timeout=1,
@@ -1016,7 +1007,7 @@ def test_timeout_returns_when_a_descendant_keeps_the_output_pipe_open(
 
 def test_windows_timeout_uses_taskkill_process_tree(monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
+    from polyguard.runner import _terminate_process_tree
 
     calls = []
     state = {"alive": True}
@@ -1031,9 +1022,9 @@ def test_windows_timeout_uses_taskkill_process_tree(monkeypatch) -> None:
         state["alive"] = False
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(runner.os, "name", "nt")
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
-    runner._terminate_process_tree(process)
+    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    _terminate_process_tree(process)
 
     command, kwargs = calls[0]
     assert command == ["taskkill", "/PID", "4321", "/T", "/F"]
@@ -1075,7 +1066,6 @@ def test_all_skipped_pytest_suite_fails_closed(tmp_path: Path) -> None:
 
 def test_monorepo_runs_each_language_from_its_own_project_root(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     projects = {
         "apps/api": ("pyproject.toml", "tests/test_api.py", "def test_api(): assert 2 + 2 == 4\n"),
@@ -1110,8 +1100,8 @@ def test_monorepo_runs_each_language_from_its_own_project_root(tmp_path: Path, m
             output = ""
         return SimpleNamespace(returncode=0, stdout=output)
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
 
     report = run_checks(tmp_path)
 
@@ -1132,25 +1122,22 @@ def test_monorepo_runs_each_language_from_its_own_project_root(tmp_path: Path, m
 
 def test_execution_cache_is_scoped_by_language(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname='fixture'\n", encoding="utf-8")
     (tmp_path / "go.mod").write_text("module example.test/cache\ngo 1.22\n", encoding="utf-8")
     (tmp_path / "test_app.py").write_text("def test_ok(): assert True\n", encoding="utf-8")
     (tmp_path / "main_test.go").write_text("package main\nfunc TestCache(t *testing.T) {}\n", encoding="utf-8")
     monkeypatch.setattr(
-        runner,
-        "_default_plans",
+        "polyguard.runner._default_plans",
         lambda root, files: {"go": [["fake-test"]], "python": [["fake-test"]]},
     )
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda command, **kwargs: SimpleNamespace(
             returncode=0, stdout=json.dumps({"Action": "pass", "Test": "TestCache"})
         ),
     )
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: "/fake/test")
+    monkeypatch.setattr(shutil, "which", lambda executable: "/fake/test")
 
     report = run_checks(tmp_path)
     results = {item["language"]: item for item in report["results"]}
@@ -1160,7 +1147,6 @@ def test_execution_cache_is_scoped_by_language(tmp_path: Path, monkeypatch) -> N
 
 def test_monorepo_keeps_same_language_packages_separate(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     expected_roots = {"packages/one", "packages/two"}
     for directory in expected_roots:
@@ -1177,7 +1163,7 @@ def test_monorepo_keeps_same_language_packages_separate(tmp_path: Path, monkeypa
         calls.append(Path(cwd))
         return SimpleNamespace(returncode=0, stdout="1 passed in 0.01s" if "pytest" in command else "")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
     report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
@@ -1188,7 +1174,6 @@ def test_monorepo_keeps_same_language_packages_separate(tmp_path: Path, monkeypa
 
 def test_one_failing_package_makes_monorepo_fail(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     for directory in ("packages/healthy", "packages/broken"):
         package = tmp_path / directory
@@ -1203,7 +1188,7 @@ def test_one_failing_package_makes_monorepo_fail(tmp_path: Path, monkeypatch) ->
             return SimpleNamespace(returncode=1, stdout="1 failed")
         return SimpleNamespace(returncode=0, stdout="1 passed" if "pytest" in command else "")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
     report = run_checks(tmp_path)
 
     assert report["status"] == "FAIL"
@@ -1212,7 +1197,6 @@ def test_one_failing_package_makes_monorepo_fail(tmp_path: Path, monkeypatch) ->
 
 def test_tests_missing_from_parent_project_is_not_hidden_by_nested_package(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'parent'\n", encoding="utf-8")
     package = tmp_path / "packages" / "api"
@@ -1223,8 +1207,7 @@ def test_tests_missing_from_parent_project_is_not_hidden_by_nested_package(tmp_p
     (tests_dir / "test_api.py").write_text("def test_ok(): assert True\n", encoding="utf-8")
 
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda command, *, cwd, **kwargs: SimpleNamespace(
             returncode=0, stdout="1 passed" if "pytest" in command else ""
         ),
@@ -1241,7 +1224,6 @@ def test_tests_missing_from_parent_project_is_not_hidden_by_nested_package(tmp_p
 
 def test_parent_python_package_does_not_execute_nested_package_tests(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'workspace'\n", encoding="utf-8")
     parent_tests = tmp_path / "tests"
@@ -1262,7 +1244,7 @@ def test_parent_python_package_does_not_execute_nested_package_tests(tmp_path: P
             return SimpleNamespace(returncode=0, stdout="1 passed")
         return SimpleNamespace(returncode=0, stdout="")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
     report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
@@ -1305,7 +1287,6 @@ def test_trx_counts_pass_fail_and_not_executed(tmp_path: Path) -> None:
 
 def test_csharp_exit_zero_without_fresh_trx_report_fails_closed(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "Fixture.csproj").write_text("<Project />", encoding="utf-8")
     tests_dir = tmp_path / "Tests"
@@ -1314,23 +1295,21 @@ def test_csharp_exit_zero_without_fresh_trx_report_fails_closed(tmp_path: Path, 
         "public class AdditionTests { [Fact] public void AdditionWorks() {} }",
         encoding="utf-8",
     )
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda command, **kwargs: SimpleNamespace(
             returncode=0,
             stdout="Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1",
         ),
     )
-    report = runner.run_checks(tmp_path)
+    report = run_checks(tmp_path)
     assert report["status"] == "FAIL"
     assert "No fresh csharp test report" in report["results"][0]["reason"]
 
 
 def test_csharp_all_skipped_trx_report_fails_closed(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "Fixture.csproj").write_text("<Project />", encoding="utf-8")
     tests_dir = tmp_path / "Tests"
@@ -1351,9 +1330,9 @@ def test_csharp_all_skipped_trx_report_fails_closed(tmp_path: Path, monkeypatch)
         )
         return SimpleNamespace(returncode=0, stdout="Build succeeded.")
 
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    report = run_checks(tmp_path)
     assert report["status"] == "FAIL"
     assert report["results"][0]["tests_passed"] == 0
     assert report["results"][0]["tests_skipped"] == 1
@@ -1361,7 +1340,6 @@ def test_csharp_all_skipped_trx_report_fails_closed(tmp_path: Path, monkeypatch)
 
 def test_csharp_mixed_pass_and_skip_trx_report_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "Fixture.csproj").write_text("<Project />", encoding="utf-8")
     tests_dir = tmp_path / "Tests"
@@ -1382,9 +1360,9 @@ def test_csharp_mixed_pass_and_skip_trx_report_fails_closed(tmp_path: Path, monk
         )
         return SimpleNamespace(returncode=0, stdout="Build succeeded.")
 
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    report = run_checks(tmp_path)
 
     assert report["status"] == "FAIL", report
     result = report["results"][0]
@@ -1395,7 +1373,6 @@ def test_csharp_mixed_pass_and_skip_trx_report_fails_closed(tmp_path: Path, monk
 
 def test_javascript_workspace_runs_once_from_workspace_root(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "package.json").write_text(
         json.dumps(
@@ -1432,9 +1409,9 @@ def test_javascript_workspace_runs_once_from_workspace_root(tmp_path: Path, monk
             ),
         )
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert len(report["results"]) == 1
@@ -1451,7 +1428,6 @@ def test_javascript_workspace_runs_once_from_workspace_root(tmp_path: Path, monk
 
 def test_javascript_ignores_arbitrary_npm_test_script(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "package.json").write_text(
         json.dumps({"name": "fake-script", "scripts": {"test": "echo 'Tests 99 passed (99)'"}}),
@@ -1475,9 +1451,9 @@ def test_javascript_ignores_arbitrary_npm_test_script(tmp_path: Path, monkeypatc
             ),
         )
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert calls == [
@@ -1492,7 +1468,7 @@ def test_javascript_ignores_arbitrary_npm_test_script(tmp_path: Path, monkeypatc
 
 
 def test_maven_does_not_hide_unlisted_nested_project(tmp_path: Path) -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _discover_project_units
 
     (tmp_path / "pom.xml").write_text(
         "<project><modules><module>modules/api</module></modules></project>",
@@ -1505,7 +1481,7 @@ def test_maven_does_not_hide_unlisted_nested_project(tmp_path: Path) -> None:
     independent.mkdir()
     (independent / "pom.xml").write_text("<project />", encoding="utf-8")
 
-    units = runner._discover_project_units(tmp_path)
+    units = _discover_project_units(tmp_path)
     java_roots = {unit.root for unit in units if unit.language == "java"}
     assert tmp_path in java_roots
     assert independent in java_roots
@@ -1513,7 +1489,7 @@ def test_maven_does_not_hide_unlisted_nested_project(tmp_path: Path) -> None:
 
 
 def test_gradle_does_not_hide_unincluded_nested_project(tmp_path: Path) -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _discover_project_units
 
     (tmp_path / "settings.gradle").write_text('include(":api")\n', encoding="utf-8")
     api = tmp_path / "api"
@@ -1523,7 +1499,7 @@ def test_gradle_does_not_hide_unincluded_nested_project(tmp_path: Path) -> None:
     independent.mkdir()
     (independent / "build.gradle").write_text("plugins { id 'java' }\n", encoding="utf-8")
 
-    units = runner._discover_project_units(tmp_path)
+    units = _discover_project_units(tmp_path)
     java_roots = {unit.root for unit in units if unit.language == "java"}
     assert tmp_path in java_roots
     assert independent in java_roots
@@ -1531,7 +1507,7 @@ def test_gradle_does_not_hide_unincluded_nested_project(tmp_path: Path) -> None:
 
 
 def test_dotnet_does_not_hide_project_missing_from_solution(tmp_path: Path) -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _discover_project_units
 
     (tmp_path / "Workspace.sln").write_text(
         'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Included", '
@@ -1546,7 +1522,7 @@ def test_dotnet_does_not_hide_project_missing_from_solution(tmp_path: Path) -> N
     independent.mkdir()
     (independent / "Independent.csproj").write_text("<Project />", encoding="utf-8")
 
-    units = runner._discover_project_units(tmp_path)
+    units = _discover_project_units(tmp_path)
     csharp_roots = {unit.root for unit in units if unit.language == "csharp"}
     assert tmp_path in csharp_roots
     assert independent in csharp_roots
@@ -1574,7 +1550,6 @@ def test_config_test_patterns_cannot_match_nested_child_tests(tmp_path: Path) ->
 
 def test_cargo_workspace_runs_once_from_workspace_root(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "Cargo.toml").write_text(
         '[workspace]\nmembers = ["crates/*"]\nresolver = "2"\n',
@@ -1599,9 +1574,9 @@ def test_cargo_workspace_runs_once_from_workspace_root(tmp_path: Path, monkeypat
             stdout="test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
         )
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert len(report["results"]) == 1
@@ -1650,16 +1625,15 @@ def _cargo_workspace_fixture(root: Path, manifest: str) -> None:
     ],
 )
 def test_cargo_workspace_exclude_follows_cargo_semantics(tmp_path: Path, manifest: str, expected: set[str]) -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _cargo_workspace_member_roots, _project_files
 
     _cargo_workspace_fixture(tmp_path, manifest)
-    members = runner._cargo_workspace_member_roots(tmp_path, runner._project_files(tmp_path))
+    members = _cargo_workspace_member_roots(tmp_path, _project_files(tmp_path))
     assert {path.name for path in members} == expected
 
 
 def test_cargo_excluded_crate_is_tested_as_an_independent_package(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     _cargo_workspace_fixture(
         tmp_path, '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/bad"]\nresolver = "2"\n'
@@ -1676,9 +1650,9 @@ def test_cargo_excluded_crate_is_tested_as_an_independent_package(tmp_path: Path
             )
         return SimpleNamespace(returncode=101, stdout="test result: FAILED. 0 passed; 1 failed\n")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "FAIL", report
     by_root = {Path(item["project_root"]).resolve(): item for item in report["results"]}
@@ -1694,7 +1668,6 @@ def test_cargo_excluded_crate_is_tested_as_an_independent_package(tmp_path: Path
 
 def test_maven_modules_run_once_from_aggregator_root(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "pom.xml").write_text(
         "<project><modelVersion>4.0.0</modelVersion><modules><module>modules/api</module></modules></project>",
@@ -1718,9 +1691,9 @@ def test_maven_modules_run_once_from_aggregator_root(tmp_path: Path, monkeypatch
         )
         return SimpleNamespace(returncode=0, stdout="")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert len(report["results"]) == 1
@@ -1732,7 +1705,6 @@ def test_maven_modules_run_once_from_aggregator_root(tmp_path: Path, monkeypatch
 
 def test_gradle_settings_aggregator_runs_once_at_root(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "settings.gradle").write_text(
         'rootProject.name = "workspace"\ninclude(\n    ":api"\n)\nproject(":api").projectDir = file("modules/api")\n',
@@ -1756,9 +1728,9 @@ def test_gradle_settings_aggregator_runs_once_at_root(tmp_path: Path, monkeypatc
         )
         return SimpleNamespace(returncode=0, stdout="")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert len(report["results"]) == 1
@@ -1770,7 +1742,6 @@ def test_gradle_settings_aggregator_runs_once_at_root(tmp_path: Path, monkeypatc
 
 def test_dotnet_solution_runs_child_projects_once(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "Workspace.sln").write_text(
         "Microsoft Visual Studio Solution File\n"
@@ -1799,9 +1770,9 @@ def test_dotnet_solution_runs_child_projects_once(tmp_path: Path, monkeypatch) -
         )
         return SimpleNamespace(returncode=0, stdout="")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert len(report["results"]) == 1
@@ -1814,7 +1785,6 @@ def test_java_native_report_must_be_created_during_current_run(tmp_path: Path, m
     from types import SimpleNamespace
     import os
     import time
-    import polyguard.runner as runner
 
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
     tests_dir = tmp_path / "src" / "test" / "java"
@@ -1826,13 +1796,12 @@ def test_java_native_report_must_be_created_during_current_run(tmp_path: Path, m
     old = time.time() - 60
     os.utime(stale, (old, old))
 
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
     monkeypatch.setattr(
-        runner,
-        "_run_command",
+        "polyguard.runner._run_command",
         lambda command, **kwargs: SimpleNamespace(returncode=0, stdout="BUILD SUCCESS"),
     )
-    report = runner.run_checks(tmp_path)
+    report = run_checks(tmp_path)
     assert report["status"] == "FAIL"
     assert "No fresh java test report" in report["results"][0]["reason"]
 
@@ -1934,35 +1903,35 @@ def test_swift_default_plan_uses_native_test_runner_summary(tmp_path: Path) -> N
 
 
 def test_windows_maven_wrapper_uses_cmd(tmp_path: Path, monkeypatch) -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _default_plans
 
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
     (tmp_path / "mvnw.cmd").write_text("@echo off\n", encoding="utf-8")
-    monkeypatch.setattr(runner.sys, "platform", "win32")
-    command = runner._default_plans(tmp_path, [tmp_path / "pom.xml", tmp_path / "mvnw.cmd"])["java"][0]
+    monkeypatch.setattr(sys, "platform", "win32")
+    command = _default_plans(tmp_path, [tmp_path / "pom.xml", tmp_path / "mvnw.cmd"])["java"][0]
     assert command[:3] == ["cmd", "/c", "mvnw.cmd"]
 
 
 def test_windows_gradle_wrapper_uses_cmd(tmp_path: Path, monkeypatch) -> None:
-    import polyguard.runner as runner
+    from polyguard.runner import _default_plans
 
     (tmp_path / "settings.gradle").write_text("rootProject.name='fixture'\n", encoding="utf-8")
     (tmp_path / "gradlew.bat").write_text("@echo off\n", encoding="utf-8")
-    monkeypatch.setattr(runner.sys, "platform", "win32")
-    command = runner._default_plans(tmp_path, [tmp_path / "settings.gradle", tmp_path / "gradlew.bat"])["java"][0]
+    monkeypatch.setattr(sys, "platform", "win32")
+    command = _default_plans(tmp_path, [tmp_path / "settings.gradle", tmp_path / "gradlew.bat"])["java"][0]
     assert command[:3] == ["cmd", "/c", "gradlew.bat"]
 
 
 def _cmake_c_plan(tmp_path: Path, monkeypatch, *, os_name: str, generator: str | None = None) -> list[list[str]]:
-    import polyguard.runner as runner
+    from polyguard.runner import _default_plans
 
-    monkeypatch.setattr(runner.os, "name", os_name)
+    monkeypatch.setattr(os, "name", os_name)
     if generator is None:
         monkeypatch.delenv("CMAKE_GENERATOR", raising=False)
     else:
         monkeypatch.setenv("CMAKE_GENERATOR", generator)
     files = [tmp_path / "CMakeLists.txt", tmp_path / "test_math.c"]
-    return runner._default_plans(tmp_path, files)["c"]
+    return _default_plans(tmp_path, files)["c"]
 
 
 def test_cmake_plan_adds_ctest_config_for_windows_msvc_default(tmp_path: Path, monkeypatch) -> None:
@@ -2071,7 +2040,6 @@ def test_trx_inconsistent_counters_fail_closed(tmp_path: Path) -> None:
 
 def test_mixed_c_cpp_cmake_invocation_runs_each_language_evidence_separately(tmp_path: Path, monkeypatch) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.16)\nproject(mixed C CXX)\n"
@@ -2103,9 +2071,9 @@ def test_mixed_c_cpp_cmake_invocation_runs_each_language_evidence_separately(tmp
             )
         return SimpleNamespace(returncode=0, stdout="")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert [(item["language"], item["status"], item["tests_passed"]) for item in report["results"]] == [
@@ -2126,7 +2094,6 @@ def test_mixed_c_cpp_cmake_rejects_unregistered_language(
     tmp_path: Path, monkeypatch, registered_language: str, expected: dict[str, str]
 ) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     registration = (
         "add_test(NAME c_math COMMAND test_c)\n"
@@ -2162,9 +2129,9 @@ def test_mixed_c_cpp_cmake_rejects_unregistered_language(
             )
         return SimpleNamespace(returncode=0, stdout="")
 
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    report = run_checks(tmp_path)
 
     observed = {item["language"]: item["status"] for item in report["results"]}
     assert observed == expected, report
@@ -2186,7 +2153,6 @@ def test_ruby_gemspec_alone_is_discovered(tmp_path: Path) -> None:
 @pytest.mark.parametrize("language", ["php", "csharp", "swift"])
 def test_nested_native_report_projects_pass_from_their_own_root(tmp_path: Path, monkeypatch, language: str) -> None:
     from types import SimpleNamespace
-    import polyguard.runner as runner
 
     project = tmp_path / "services" / language
     project.mkdir(parents=True)
@@ -2235,9 +2201,9 @@ def test_nested_native_report_projects_pass_from_their_own_root(tmp_path: Path, 
         output = "Test run with 1 test in 1 suite passed." if language == "swift" else "Build succeeded."
         return SimpleNamespace(returncode=0, stdout=output)
 
-    monkeypatch.setattr(runner.shutil, "which", lambda executable: f"/fake/{executable}")
-    monkeypatch.setattr(runner, "_run_command", fake_run)
-    report = runner.run_checks(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda executable: f"/fake/{executable}")
+    monkeypatch.setattr("polyguard.runner._run_command", fake_run)
+    report = run_checks(tmp_path)
 
     assert report["status"] == "PASS", report
     assert len(report["results"]) == 1
