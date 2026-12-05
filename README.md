@@ -5,6 +5,8 @@
 
 **Fail-closed verification for AI-generated code across multiple programming languages.**
 
+Current release: **0.5.1**, published to PyPI and npm.
+
 Polyguard discovers supported project types, checks for a test suite, runs the relevant build/test commands, and returns a one-word verdict by default. A passing command exit code is not enough: Polyguard also requires a positive test-success summary from a recognized runner output format.
 
 ## Install

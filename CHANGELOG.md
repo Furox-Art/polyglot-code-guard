@@ -9,8 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- npm distribution: `package.json` plus the `npm/bin/polyguard.cjs` wrapper that launches the
-  matching Python CLI. `.github/workflows/npm-publish.yml` publishes it to npm on every stable
+- `.github/workflows/npm-publish.yml` publishes the npm wrapper to npm on every stable
   GitHub Release through npm Trusted Publishing (OIDC, environment `npm`, no token).
 
 ### Fixed
@@ -43,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test-file path is excluded from the passing count, not treated as a fail-closed collision.
 
 ## [v0.5.1] - 2026-11-23
+
+### Added
+
+- npm distribution: `package.json` plus the `npm/bin/polyguard.cjs` wrapper that launches the
+  matching Python CLI.
 
 ### Fixed
 
