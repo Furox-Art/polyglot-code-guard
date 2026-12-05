@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.5.2] - 2026-12-05
+
 ### Added
 
 - `.github/workflows/npm-publish.yml` publishes the npm wrapper to npm on every stable
@@ -29,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Version bump in `pyproject.toml`, `package.json`, `src/polyguard/__init__.py`
+  and `CITATION.cff` so both registries republish the package record. The other
+  entries in this section were pending under `[Unreleased]` and ship in this
+  release.
 - The shipped `.polyguard.example.toml` no longer shows a `success_patterns` block that the
   configuration loader rejects.
 - Removed the unreachable `tomli` dependency; `requires-python` is `>=3.11`, which always
@@ -40,14 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version badges.
 - Correct the Node JUnit evidence description: a record whose name matches a discovered
   test-file path is excluded from the passing count, not treated as a fail-closed collision.
-
-## [v0.5.2] - 2026-12-05
-
-### Changed
-
-- Maintenance release with no behaviour change: the version in `pyproject.toml`,
-  `package.json`, `src/polyguard/__init__.py` and `CITATION.cff` was bumped so
-  both registries republish the package record.
 
 ## [v0.5.1] - 2026-11-23
 
