@@ -7,7 +7,7 @@ title: "polyglot-code-guard"
 version: 0.5.1
 authors:
   - name: "Furox-Art"
-    email: "furkanarkn1451@gmail.com"
+    email: "177975472+Furox-Art@users.noreply.github.com"
 abstract: >-
   Fail-closed, multi-language test verification for AI-generated code.
   Polyguard discovers supported project types, checks for a test suite, runs the relevant
