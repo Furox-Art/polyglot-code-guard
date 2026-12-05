@@ -1,6 +1,6 @@
 {
   "name": "polyglot-code-guard",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "CLI wrapper for Polyguard's multi-language test verification",
   "license": "MIT",
   "bin": {

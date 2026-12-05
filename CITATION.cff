@@ -4,7 +4,7 @@ type: software
 title: "polyglot-code-guard"
 # Keep `version` in lockstep with pyproject.toml [project].version and
 # src/polyguard/__init__.py.
-version: 0.5.1
+version: 0.5.2
 authors:
   - name: "Furox-Art"
     email: "177975472+Furox-Art@users.noreply.github.com"
@@ -17,7 +17,7 @@ abstract: >-
 license: MIT
 repository-code: "https://github.com/Furox-Art/polyglot-code-guard"
 url: "https://github.com/Furox-Art/polyglot-code-guard"
-date-released: "2026-11-23"
+date-released: "2026-12-05"
 keywords:
   - "testing"
   - "code-verification"

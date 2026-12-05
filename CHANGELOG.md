@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Correct the Node JUnit evidence description: a record whose name matches a discovered
   test-file path is excluded from the passing count, not treated as a fail-closed collision.
 
+## [v0.5.2] - 2026-12-05
+
+### Changed
+
+- Maintenance release with no behaviour change: the version in `pyproject.toml`,
+  `package.json`, `src/polyguard/__init__.py` and `CITATION.cff` was bumped so
+  both registries republish the package record.
+
 ## [v0.5.1] - 2026-11-23
 
 ### Added
@@ -105,7 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unit matrix to the Swift-supported Ubuntu runner. Swift fixtures use the available
   macOS runner.
 
-[Unreleased]: https://github.com/Furox-Art/polyglot-code-guard/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Furox-Art/polyglot-code-guard/compare/v0.5.2...HEAD
+[v0.5.2]: https://github.com/Furox-Art/polyglot-code-guard/releases/tag/v0.5.2
 [v0.5.1]: https://github.com/Furox-Art/polyglot-code-guard/releases/tag/v0.5.1
 [v0.5.0]: https://github.com/Furox-Art/polyglot-code-guard/releases/tag/v0.5.0
 [v0.4.0]: https://github.com/Furox-Art/polyglot-code-guard/releases/tag/v0.4.0

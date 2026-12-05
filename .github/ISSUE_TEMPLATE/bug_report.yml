@@ -85,7 +85,7 @@ body:
     attributes:
       label: Version and how it was installed
       description: "`polyguard --version` prints it. Say which registry the artifact came from."
-      placeholder: "PyPI 0.5.1 with pip; npm wrapper 0.5.1"
+      placeholder: "PyPI 0.5.2 with pip; npm wrapper 0.5.2"
     validations:
       required: true
 

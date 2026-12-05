@@ -33,7 +33,7 @@ body:
     attributes:
       label: Version and entry point
       description: "`polyguard --version` prints it. Say whether you use the pip console script or the npm wrapper."
-      placeholder: "PyPI 0.5.1 with pip"
+      placeholder: "PyPI 0.5.2 with pip"
     validations:
       required: true
 
