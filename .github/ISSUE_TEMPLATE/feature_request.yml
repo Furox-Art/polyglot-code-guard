@@ -1,0 +1,77 @@
+name: Feature request
+description: Propose a language, evidence rule, CLI option, configuration field or documentation fix
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read CONTRIBUTING.md first. The binding constraints are that no test may be
+        skipped or weakened, that PASS requires positive test-execution evidence
+        from the built-in command plan for the detected project, and that CI
+        enforces 100% line and branch coverage of Polyguard's own Python code.
+        A proposal that cannot live with those rules will be declined, so it is
+        worth saying which rule your idea respects.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What cannot be done today
+      description: Describe the situation, not the solution. Which verification decision can you not currently make, and for which project layout or runner?
+      placeholder: |
+        I cannot verify a Go project whose tests live outside the module root,
+        because discovery only looks at `go.mod` and `_test.go` files.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: "The interface you have in mind: a new language identifier, a CLI flag, a `.polyguard.toml` field, an evidence rule."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - New language or toolchain support
+        - Test evidence parsing or verdict rules
+        - Project, monorepo or workspace discovery
+        - CLI flag or output format
+        - Configuration (`.polyguard.toml`)
+        - CI, packaging or release process
+        - Documentation accuracy
+        - Performance
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: How this keeps the fail-closed properties
+      description: Tick what your change preserves. If none apply, explain why the property still holds.
+      options:
+        - label: The change cannot produce PASS without a positive passed-test count from a recognized runner report or a fresh native report.
+        - label: The change keeps the exit-code contract, 0 only for PASS and 1 for FAIL.
+        - label: The change does not let a custom command or an arbitrary output regex establish PASS on its own.
+        - label: The change fails closed when the new evidence is missing, malformed or stale.
+        - label: The change ships with tests, so the 100% line and branch coverage gate stays reachable.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Including a workaround with the current `.polyguard.toml` fields, if one exists.
+    validations:
+      required: false
+
+  - type: textarea
+    id: contribution
+    attributes:
+      label: Willing to implement it
+      description: A pull request is welcome. CONTRIBUTING.md lists the toolchains, the test commands and the coverage gate a change has to satisfy.
+    validations:
+      required: false

@@ -1,0 +1,124 @@
+name: Bug report
+description: Something Polyguard did that contradicts its documented behaviour
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Polyguard's verdict is documented as fail-closed, so the useful report is
+        the one that puts the documented behaviour next to the real behaviour. If
+        the discrepancy is a security vulnerability rather than a defect, do not
+        file it here: use the private advisory route in SECURITY.md.
+
+  - type: textarea
+    id: expected-vs-actual
+    attributes:
+      label: What happened, and what the documentation says should happen
+      description: Quote the exact verdict, error or output, and name the README, docs/usage.md or SKILL.md section that says otherwise.
+      placeholder: |
+        `polyguard verify --details` printed PASS although the pytest summary
+        reported 0 passed. README.md, "Test evidence and verdict rules", says a
+        zero-test run returns FAIL.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The smallest project layout and command sequence that shows it. A throwaway fixture is far more useful than your real repository.
+      placeholder: |
+        1. create a directory with `pyproject.toml` and `tests/test_one.py`
+        2. `polyguard verify --path ./fixture --details`
+        3. observe the verdict and the reported evidence
+    validations:
+      required: true
+
+  - type: textarea
+    id: commands
+    attributes:
+      label: Exact commands and output
+      description: Include the exit code, not only stdout. Polyguard exits 0 for PASS and 1 for FAIL, so `echo $?` is usually the part that matters.
+      render: shell
+    validations:
+      required: true
+
+  - type: dropdown
+    id: entry-point
+    attributes:
+      label: Which entry point
+      multiple: true
+      options:
+        - "`polyguard` console script (pip / PyPI)"
+        - "`polyguard` npm wrapper (`npm install -g polyglot-code-guard`)"
+        - "Agent Skill (`SKILL.md`, shipped in the package)"
+        - "Not sure"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: Affected language
+      description: Identifiers as Polyguard normalizes them (`SUPPORTED_LANGUAGES` in `src/polyguard/runner.py`). JavaScript and TypeScript share the `javascript` identifier.
+      multiple: true
+      options:
+        - python
+        - rust
+        - go
+        - javascript
+        - java
+        - csharp
+        - php
+        - ruby
+        - swift
+        - c
+        - cpp
+        - "Several languages, a monorepo or a workspace aggregator"
+        - "Not language-specific (CLI, configuration, discovery, reporting)"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version and how it was installed
+      description: "`polyguard --version` prints it. Say which registry the artifact came from."
+      placeholder: "PyPI 0.5.1 with pip; npm wrapper 0.5.1"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: "Operating system, Python version, and Node version if you use the npm wrapper. For a toolchain problem, add the toolchain version."
+      placeholder: "Windows 11, CPython 3.12, Node 22"
+    validations:
+      required: true
+
+  - type: textarea
+    id: json-report
+    attributes:
+      label: "`polyguard verify --json` output"
+      description: Optional. The machine-readable report, including passed, failed, skipped and total counts when the runner report exposes them.
+      render: json
+
+  - type: textarea
+    id: config
+    attributes:
+      label: "`.polyguard.toml` or the `--config` file, if you use one"
+      description: Optional. Custom `commands` and `test_patterns` change what Polyguard runs, so the configuration is often the reproduction.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the open and closed issues for this already.
+          required: true
+        - label: I read SECURITY.md and this is a defect, not a vulnerability.
+          required: true
+        - label: I removed tokens, credentials and private paths from anything I pasted.
+          required: true

@@ -1,0 +1,49 @@
+# Version updates are disabled on purpose: every entry below sets
+# open-pull-requests-limit: 0, so Dependabot opens no pull requests.
+version: 2
+updates:
+  # Every workflow in .github/workflows pins its actions to an immutable 40-hex
+  # commit SHA, so a moved tag cannot silently change what CI executes.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    open-pull-requests-limit: 0
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    groups:
+      # The CodeQL action steps must all run the same version; mixing them
+      # fails with "Loaded a configuration file for version 'X', but running
+      # version 'Y'". Keep them in one Dependabot group.
+      codeql:
+        patterns:
+          - "github/codeql-action*"
+      routine-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "github/codeql-action*"
+        update-types:
+          - minor
+          - patch
+
+  # pyproject.toml at the repository root: no runtime dependencies, and the
+  # `test` extra declares pytest and pytest-cov, which CI installs and runs.
+  - package-ecosystem: "pip"
+    directory: "/"
+    open-pull-requests-limit: 0
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"
+
+  # package.json at the repository root: the npm wrapper that launches the
+  # Python CLI. It declares no dependencies of its own.
+  - package-ecosystem: "npm"
+    directory: "/"
+    open-pull-requests-limit: 0
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"

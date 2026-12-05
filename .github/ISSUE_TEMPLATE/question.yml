@@ -1,0 +1,45 @@
+name: Question
+description: How to install, configure or interpret Polyguard
+title: ""
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For behaviour that contradicts the documentation, use the bug report
+        template instead: a question that turns out to be a defect is faster to
+        act on as a bug. For a suspected vulnerability, use the private advisory
+        route in SECURITY.md and do not open a public issue.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do
+      description: Include the project layout and language, the command you ran, and the verdict or output you expected.
+      placeholder: |
+        I have a Rust workspace with two members and want to know whether
+        Polyguard runs `cargo test` once at the root or once per member.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant configuration or report excerpt
+      description: The `.polyguard.toml` you use, or the relevant part of `polyguard verify --details` output. Redact anything private.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version and entry point
+      description: "`polyguard --version` prints it. Say whether you use the pip console script or the npm wrapper."
+      placeholder: "PyPI 0.5.1 with pip"
+    validations:
+      required: true
+
+  - type: textarea
+    id: read
+    attributes:
+      label: What you have already read
+      description: The README "Built-in language support" and "Test evidence and verdict rules" sections, docs/usage.md and SKILL.md answer most usage questions.
+      placeholder: "README.md built-in language support table, docs/usage.md"
