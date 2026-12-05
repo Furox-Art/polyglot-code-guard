@@ -6,7 +6,7 @@ Polyguard is pre-1.0. Only the latest published release receives security fixes.
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x (current) | Yes |
+| 0.5.x (current) | Yes |
 | Older releases | No, upgrade to the latest version |
 
 ## Reporting a vulnerability

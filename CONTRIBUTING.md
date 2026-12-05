@@ -5,7 +5,7 @@ contributions are held to the same standard: no test may be skipped or weakened.
 
 ## Development setup
 
-Requires Python 3.10 or newer (CI runs 3.10 through 3.13).
+Requires Python 3.11 or newer (CI runs 3.11 through 3.13).
 
 ```bash
 python -m pip install -e ".[test]"
@@ -75,8 +75,11 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-Ruff is currently a local-only hook: CI does not run Ruff, and the codebase is not yet
-Ruff-clean, so expect findings before the first commit that touches a file.
+CI enforces these tools in the `lint` job of `.github/workflows/tests.yml` ("Static analysis
+(ruff + mypy)"): `ruff check .`, `ruff format --check .` and `mypy src/polyguard`, run with
+pinned `ruff==0.17.6` and `mypy==2.4.1` on every push and pull request. The local hooks pin
+an older Ruff revision (v0.15.17), so a hook run can differ from CI; run the CI commands
+before pushing.
 
 ## Pull request expectations
 
