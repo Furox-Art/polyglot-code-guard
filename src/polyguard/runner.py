@@ -294,6 +294,16 @@ def _cmake_invocations(text: str) -> list[tuple[str, list[str]]]:
 
 _C_SOURCE_SUFFIXES = {".c"}
 _CPP_SOURCE_SUFFIXES = {".cc", ".cpp", ".cxx", ".c++"}
+
+
+def _is_c_source(path: Path) -> bool:
+    return path.suffix == ".c"
+
+
+def _is_cpp_source(path: Path) -> bool:
+    # A capital .C suffix is C++ by compiler convention, never C.
+    return path.suffix == ".C" or path.suffix.lower() in {
+        ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"}
 _NATIVE_SOURCE_SUFFIXES = _C_SOURCE_SUFFIXES | _CPP_SOURCE_SUFFIXES
 
 
@@ -562,7 +572,7 @@ def _default_plans(root: Path, files: Iterable[Path] | None = None) -> dict[str,
                 continue
             if not isinstance(package_data, dict):
                 continue
-            for section in ("dependencies", "devDependencies", "optionalDependencies"):
+            for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
                 dependencies = package_data.get(section, {})
                 if isinstance(dependencies, dict):
                     runner_dependencies.update(dependencies)
@@ -693,10 +703,10 @@ def _default_plans(root: Path, files: Iterable[Path] | None = None) -> dict[str,
             build_command,
             ctest_command,
         ]
-        if any(p.suffix.lower() == ".c" for p in files):
-            plans["c"] = cmake_commands
-        if any(p.suffix.lower() in {".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"} for p in files):
-            plans["cpp"] = cmake_commands
+        if any(_is_c_source(p) for p in files):
+            plans["c"] = [list(command) for command in cmake_commands]
+        if any(_is_cpp_source(p) for p in files):
+            plans["cpp"] = [list(command) for command in cmake_commands]
     return plans
 
 
@@ -911,11 +921,9 @@ def _discover_project_units(root: Path, configured: dict[str, LanguageConfig] | 
                     and not any(_is_within(path, nested) for nested in nested_cmake_roots)
                 ]
                 if language == "c":
-                    has_sources = any(path.suffix.lower() == ".c" for path in local_files)
+                    has_sources = any(_is_c_source(path) for path in local_files)
                 else:
-                    has_sources = any(
-                        path.suffix.lower() in {".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"} for path in local_files
-                    )
+                    has_sources = any(_is_cpp_source(path) for path in local_files)
                 if has_sources:
                     units.add(ProjectUnit(project_root, language))
             else:
@@ -1035,6 +1043,11 @@ def _load_config(root: Path, config_path: str | Path | None) -> tuple[set[str], 
             raise ValueError(f"[checks.{raw_language}].test_patterns must be a non-empty string array.")
         if any(".." in Path(pattern).parts for pattern in patterns):
             raise ValueError("Test patterns may not traverse outside the project root.")
+        if language in configured:
+            raise ValueError(
+                f"Duplicate [checks] sections for language {language!r}: "
+                f"{raw_language!r} duplicates an earlier section."
+            )
         configured[language] = LanguageConfig(normalized_commands, patterns)
         required.add(language)
 
@@ -1132,11 +1145,10 @@ def _javascript_junit_evidence(
         return None, "Node JUnit report has an unexpected root element."
 
     for element in document.iter():
-        try:
-            skipped_count = int(element.attrib.get("skipped", "0"))
-        except (TypeError, ValueError):
+        skipped_text = element.attrib.get("skipped", "0")
+        if re.fullmatch(r"[0-9]+", skipped_text) is None:
             return None, "Node JUnit report contains an invalid skipped-test count."
-        if skipped_count > 0:
+        if int(skipped_text) > 0:
             return None, "Node JUnit report contains skipped test case(s)."
 
     cases = [node for node in document.iter() if _xml_local_name(node.tag) == "testcase"]
@@ -1285,10 +1297,13 @@ NATIVE_REPORT_LANGUAGES = {"java", "csharp", "php"}
 
 
 def _as_nonnegative_int(value: object) -> int:
-    try:
-        return max(0, int(str(value)))
-    except (TypeError, ValueError):
+    """Strict ASCII non-negative int; an absent (None) counter reads as 0."""
+    if value is None:
         return 0
+    text = str(value)
+    if re.fullmatch(r"[0-9]+", text) is None:
+        raise ValueError(f"expected a non-negative integer counter, got {value!r}")
+    return int(text)
 
 
 def _parse_junit_xml(path: Path) -> tuple[int, int, int]:
@@ -1313,7 +1328,7 @@ def _parse_junit_xml(path: Path) -> tuple[int, int, int]:
         counters = {}
         for key in ("tests", "failures", "errors", "skipped"):
             raw = suite.attrib.get(key)
-            if raw is None or not raw.isdigit():
+            if raw is None or re.fullmatch(r"[0-9]+", raw) is None:
                 raise ValueError(f"JUnit testsuite has an invalid {key} counter.")
             counters[key] = int(raw)
         suite_cases = [node for node in suite.iter() if _xml_local_name(node.tag) == "testcase"]
@@ -1355,9 +1370,9 @@ def _parse_trx(path: Path) -> tuple[int, int, int]:
         raise ValueError("TRX ResultSummary must contain exactly one Counters element.")
     counters = counter_nodes[0]
     attrs = {key.lower(): value for key, value in counters.attrib.items()}
-    if any(not attrs.get(key, "").isdigit() for key in ("total", "passed", "failed")):
+    if any(re.fullmatch(r"[0-9]+", attrs.get(key, "")) is None for key in ("total", "passed", "failed")):
         raise ValueError("TRX required counters are missing or invalid.")
-    if any(not value.isdigit() for value in attrs.values()):
+    if any(re.fullmatch(r"[0-9]+", value) is None for value in attrs.values()):
         raise ValueError("TRX counters contain a negative or non-integer value.")
     total = _as_nonnegative_int(attrs.get("total"))
     passed = _as_nonnegative_int(attrs.get("passed"))

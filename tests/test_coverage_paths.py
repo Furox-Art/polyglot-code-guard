@@ -391,9 +391,10 @@ def test_junit_parser_rejects_invalid_structure_and_counter_mismatches(tmp_path,
 
 def test_as_nonnegative_int_handles_negative_and_unparseable_values():
     assert runner._as_nonnegative_int("4") == 4
-    assert runner._as_nonnegative_int("-3") == 0
-    assert runner._as_nonnegative_int("not-a-number") == 0
     assert runner._as_nonnegative_int(None) == 0
+    for raw in ("-3", "not-a-number", "²", "1.0"):
+        with pytest.raises(ValueError, match="non-negative integer"):
+            runner._as_nonnegative_int(raw)
 
 
 def _trx_xml(outcomes, counters=None, results_tag="Results"):
