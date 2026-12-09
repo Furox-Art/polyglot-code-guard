@@ -1,10 +1,9 @@
 name: Publish to npm
 
 # Publishing runs through npm Trusted Publishing (OIDC). The npmjs.com trusted
-# publisher for this package must list this repository, this workflow file and
-# the `npm` environment. Until that registration exists the publish step fails
-# with an authentication error — expected on the first run; register, then
-# re-publish the release.
+# publisher for this package is registered for this repository, this workflow
+# file and the `npm` environment, and automatic releases publish through it
+# with provenance.
 
 on:
   release:
@@ -57,6 +56,7 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import re
           import tomllib
           from pathlib import Path
 
@@ -64,6 +64,24 @@ jobs:
           package = json.loads(Path("package.json").read_text(encoding="utf-8"))
           assert package["version"] == version, (
               f"version drift: pyproject {version} vs package.json {package['version']}"
+          )
+          init_match = re.search(
+              r'^__version__ = "([^"]+)"',
+              Path("src/polyguard/__init__.py").read_text(encoding="utf-8"),
+              re.MULTILINE,
+          )
+          assert init_match and init_match.group(1) == version, (
+              f"version drift: pyproject {version} vs src/polyguard/__init__.py "
+              f"{init_match.group(1) if init_match else None!r}"
+          )
+          citation_match = re.search(
+              r"^version:\s*(\S+)\s*$",
+              Path("CITATION.cff").read_text(encoding="utf-8"),
+              re.MULTILINE,
+          )
+          assert citation_match and citation_match.group(1) == version, (
+              f"version drift: pyproject {version} vs CITATION.cff "
+              f"{citation_match.group(1) if citation_match else None!r}"
           )
           tag = os.environ["RELEASE_TAG"]
           assert tag == f"v{version}", f"release tag {tag!r} does not match v{version}"

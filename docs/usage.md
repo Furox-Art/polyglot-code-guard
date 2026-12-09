@@ -9,6 +9,17 @@ rules, and limitations lives in the [README](../README.md).
 python -m pip install --upgrade polyglot-code-guard
 ```
 
+Or through the npm wrapper (needs the matching Python release installed and
+Node.js 18.15 or newer):
+
+```bash
+npm install -g polyglot-code-guard
+polyguard verify            # launches the Python CLI
+```
+
+Set `POLYGUARD_PYTHON` to the Python executable the wrapper should use when
+the default lookup does not find the right interpreter.
+
 ## Verify a project
 
 Run from the target repository root:

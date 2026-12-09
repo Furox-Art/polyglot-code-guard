@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata from this file."
 type: software
 title: "polyglot-code-guard"
-# Keep `version` in lockstep with pyproject.toml [project].version and
-# src/polyguard/__init__.py.
+# Keep `version` in lockstep with pyproject.toml [project].version,
+# src/polyguard/__init__.py, and package.json.
 version: 0.5.2
 authors:
   - name: "Furox-Art"

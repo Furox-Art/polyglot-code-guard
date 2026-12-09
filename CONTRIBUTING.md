@@ -59,6 +59,7 @@ branches need tests; do not lower the gate.
 CI builds and validates the distributions on every push:
 
 ```bash
+python -m pip install build twine
 python -m build
 python -m twine check dist/*
 ```

@@ -9,12 +9,25 @@ permissions:
 
 jobs:
   publish:
+    # GitHub fires `release: published` for prereleases too; prereleases stay
+    # GitHub-only so an installable prerelease can never land on PyPI.
+    if: github.event.release.prerelease == false
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Require the release commit to be on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::release commit $(git rev-parse HEAD) is not an ancestor of origin/main"
+            exit 1
+          }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -23,11 +36,35 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           python - <<'PY'
+          import json
           import os
+          import re
           import tomllib
           from pathlib import Path
 
           version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          package = json.loads(Path("package.json").read_text(encoding="utf-8"))
+          assert package["version"] == version, (
+              f"version drift: pyproject {version} vs package.json {package['version']}"
+          )
+          init_match = re.search(
+              r'^__version__ = "([^"]+)"',
+              Path("src/polyguard/__init__.py").read_text(encoding="utf-8"),
+              re.MULTILINE,
+          )
+          assert init_match and init_match.group(1) == version, (
+              f"version drift: pyproject {version} vs src/polyguard/__init__.py "
+              f"{init_match.group(1) if init_match else None!r}"
+          )
+          citation_match = re.search(
+              r"^version:\s*(\S+)\s*$",
+              Path("CITATION.cff").read_text(encoding="utf-8"),
+              re.MULTILINE,
+          )
+          assert citation_match and citation_match.group(1) == version, (
+              f"version drift: pyproject {version} vs CITATION.cff "
+              f"{citation_match.group(1) if citation_match else None!r}"
+          )
           expected_tag = f"v{version}"
           actual_tag = os.environ["RELEASE_TAG"]
           if actual_tag != expected_tag:

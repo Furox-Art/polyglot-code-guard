@@ -55,7 +55,7 @@ polyguard verify --config ./ci/polyguard.toml
 polyguard --version
 ```
 
-Exit code is **0** for PASS and **1** for FAIL. Missing tests, missing toolchains, invalid configuration, a build/test failure, timeout, or missing positive test-execution evidence returns FAIL. On timeout, Polyguard terminates the command's process group/tree to avoid leaving test-runner descendants behind. Captured output is streamed and limited to the final 256 KiB per command.
+Exit code is **0** for PASS and **1** for FAIL. Missing tests, missing toolchains, invalid configuration, a build/test failure, timeout, or missing positive test-execution evidence returns FAIL. On timeout, Polyguard terminates the command's process group/tree to avoid leaving test-runner descendants behind. Captured output is streamed and limited to the final 256 KiB per command. `--timeout` defaults to 120 seconds per command. When `--json` and `--details` are combined, JSON output takes precedence.
 
 ## Built-in language support
 
@@ -73,7 +73,7 @@ Exit code is **0** for PASS and **1** for FAIL. Missing tests, missing toolchain
 | C | CMake build and CTest | Counts per-test `Passed` records; aggregate pass percentages do not prove execution |
 | C++ | CMake build and CTest | Counts per-test `Passed` records; aggregate pass percentages do not prove execution |
 
-C and C++ are separate language identifiers in configuration. JavaScript and TypeScript share the same project plan; TypeScript type checking does not replace running tests. The Node built-in test-runner fallback uses its JUnit reporter and requires Node.js 18.15 or later. Polyguard passes only the test-file paths found in its pre-execution snapshot, rather than allowing Node to recursively discover files in generated or pruned directories. TypeScript test files (`.ts`, `.cts`, and `.mts`) additionally require a Node release with built-in type stripping enabled. When a supported runner dependency is declared, Polyguard invokes that runner's CLI and parses its recognized success summary. Project-defined npm `test` scripts are never treated as test-execution evidence.
+C and C++ are separate language identifiers in configuration. JavaScript and TypeScript share the same project plan; TypeScript type checking does not replace running tests. The Node built-in test-runner fallback uses its JUnit reporter and requires Node.js 18.15 or later. Polyguard passes only the test-file paths found in its pre-execution snapshot, rather than allowing Node to recursively discover files in generated or pruned directories. TypeScript test files (`.ts`, `.cts`, and `.mts`) additionally require a Node release with built-in type stripping enabled by default (Node 22.18+ or 23.6+; earlier 22.x releases need `--experimental-strip-types`, which Polyguard does not pass). When a supported runner dependency is declared, Polyguard invokes that runner's CLI and parses its recognized success summary. Project-defined npm `test` scripts are never treated as test-execution evidence.
 
 ### Monorepos and workspaces
 
@@ -154,6 +154,7 @@ The CI unit-test gate requires **100% line and branch coverage** of Polyguard's 
 
 ```bash
 python -m pip install -e ".[test]"
+python -m pip install build twine
 python -m pytest -q
 python -m pytest -q --cov=polyguard --cov-branch --cov-report=term-missing --cov-fail-under=100
 python -m build
@@ -162,8 +163,8 @@ python -m twine check dist/*
 
 The CI `lint` job additionally runs `ruff check .`, `ruff format --check .` and
 `mypy src/polyguard` with pinned tool versions, so the shipped `py.typed` package is
-type-checked on every push and pull request. `.github/workflows/codeql.yml` runs CodeQL
-for Python and JavaScript on every push, pull request and a weekly schedule. Ruff and mypy
+type-checked on pushes and pull requests to `main`. `.github/workflows/codeql.yml` runs CodeQL
+for Python and JavaScript on pushes and pull requests to `main`, and weekly. Ruff and mypy
 settings live in `pyproject.toml`.
 
 ## Publishing
@@ -174,7 +175,7 @@ GitHub Actions builds the distributions and publishes with PyPI Trusted Publishi
 - Workflow: `publish.yml`
 - Environment: `pypi`
 
-Stable GitHub Releases (prereleases excluded) also publish the npm wrapper automatically through `.github/workflows/npm-publish.yml`, using npm Trusted Publishing (OIDC, environment `npm`, no tokens). The release tag must be `v<version>` and match both `pyproject.toml` and `package.json`, which are kept in lockstep.
+Stable GitHub Releases (prereleases excluded) also publish the npm wrapper automatically through `.github/workflows/npm-publish.yml`, using npm Trusted Publishing (OIDC, environment `npm`, no tokens). The release tag must be `v<version>` and match both `pyproject.toml` and `package.json`, which are kept in lockstep; the PyPI workflow refuses prereleases and commits that are not ancestors of `main`, and verifies the tag against `pyproject.toml`, `package.json`, `src/polyguard/__init__.py` and `CITATION.cff` before uploading.
 
 ## npm command
 
