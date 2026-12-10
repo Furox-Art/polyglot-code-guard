@@ -17,10 +17,10 @@ skips when a toolchain is unavailable, so install the ones you intend to exercis
 | Language | Toolchain |
 | --- | --- |
 | Python | `python` / `python3` |
-| Rust | `cargo` |
+| Rust | `cargo`, `rustc` |
 | Go | `go` |
-| JavaScript / TypeScript | `node` (18.15 or newer; `tsc` for type checking) |
-| Java | JDK, `mvn` (or Gradle) |
+| JavaScript / TypeScript | `node`, `npm` |
+| Java | JDK (`java`, `javac`), `mvn` |
 | C# | `dotnet` |
 | PHP | `php` with `mbstring`/`xml`/`dom`, `composer` |
 | Ruby | `ruby` |
@@ -53,6 +53,11 @@ python -m pytest -q --cov=polyguard --cov-branch --cov-report=term-missing --cov
 
 `fail_under = 100` is also set in `pyproject.toml` under `[tool.coverage.report]`. New
 branches need tests; do not lower the gate.
+
+Other CI gates in `.github/workflows/tests.yml` and friends: `platform-smoke`
+(non-Linux unit smoke), `swift-macos`, and `native-integration` (real
+toolchain fixtures), plus CodeQL analysis (`.github/workflows/codeql.yml`)
+and the documentation site build (`.github/workflows/docs.yml`).
 
 ## Packaging checks
 

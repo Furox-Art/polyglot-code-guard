@@ -10,6 +10,13 @@ import pytest
 
 from polyguard.runner import _run_command, run_checks
 
+# Honest platform gate: without /proc the descendant polls below break
+# out immediately and read as "killed" even if nothing was terminated,
+# so the tests would pass vacuously off-Linux.
+pytestmark = pytest.mark.skipif(
+    not Path("/proc").exists(), reason="Linux /proc unavailable on this platform"
+)
+
 
 def test_timeout_kills_descendant_after_parent_exits(tmp_path: Path) -> None:
     pid_file = tmp_path / "orphaned-child.pid"

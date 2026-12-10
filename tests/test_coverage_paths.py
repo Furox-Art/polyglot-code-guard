@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import builtins
 import json
-import runpy
 import subprocess
 import sys
-import types
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -859,6 +856,8 @@ def test_run_checks_reports_required_language_without_default_command(tmp_path, 
     monkeypatch.setattr(runner, "_default_plans", lambda root, files=None: {})
     monkeypatch.setattr(runner, "_has_test", lambda files, language, root=None: True)
     report = runner.run_checks(tmp_path)
+    assert report["status"] == "FAIL"
+    assert report["results"][0]["status"] == "FAIL"
     assert report["results"][0]["reason"].startswith("Language was required")
 
 
@@ -988,43 +987,93 @@ def test_cli_main_returns_success_and_failure_statuses(monkeypatch, capsys):
             {"status": "FAIL", "results": []},
         ]
     )
-    monkeypatch.setattr(cli, "run_checks", lambda *args, **kwargs: next(reports))
-    monkeypatch.setattr(cli, "render_report", lambda report, **kwargs: report["status"])
+    seen: dict = {}
+
+    def fake_run_checks(path, **kwargs):
+        seen["path"] = path
+        seen.update(kwargs)
+        return next(reports)
+
+    def fake_render(report, **kwargs):
+        seen["render_kwargs"] = kwargs
+        return report["status"]
+
+    monkeypatch.setattr(cli, "run_checks", fake_run_checks)
+    monkeypatch.setattr(cli, "render_report", fake_render)
     monkeypatch.setattr(sys, "argv", ["polyguard", "--path", ".", "--details"])
     assert cli.main() == 0
     assert capsys.readouterr().out.strip() == "PASS"
+    # Forwarding is pinned exactly: path/config/timeout reach run_checks,
+    # details/as_json reach render_report.
+    from pathlib import Path as _P
+
+    assert seen["path"] == _P(".")
+    assert seen["config_path"] is None
+    assert seen["timeout"] == 120
+    assert seen["render_kwargs"] == {"details": True, "as_json": False}
     assert cli.main() == 1
     assert capsys.readouterr().out.strip() == "FAIL"
 
 
-def test_cli_module_main_guard_runs(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["polyguard", "--help"])
-    with pytest.warns(RuntimeWarning, match="found in sys.modules"):
-        with pytest.raises(SystemExit) as exc:
-            runpy.run_module("polyguard.cli", run_name="__main__")
-    assert exc.value.code == 0
+def test_cli_module_main_guard_dispatches_exit_codes(tmp_path, monkeypatch):
+    # Falsifiable dispatch proof: `python -m polyguard.cli verify` on a
+    # passing project exits 0, on a failing project exits 1. A guard
+    # reduced to a bare main() call (no SystemExit) exits 0 either way.
+    import os
+    import subprocess
+
+    REPO_ROOT = Path(__file__).resolve().parents[1]
+
+    passing = tmp_path / "passing"
+    passing.mkdir()
+    (passing / "test_ok.py").write_text(
+        "def test_ok():\n    assert True\n", encoding="utf-8"
+    )
+    failing = tmp_path / "failing"
+    failing.mkdir()
+    (failing / "test_bad.py").write_text(
+        "def test_bad():\n    assert False\n", encoding="utf-8"
+    )
+    for project, expected in ((passing, 0), (failing, 1)):
+        result = subprocess.run(
+            [sys.executable, "-m", "polyguard.cli", "verify", "--path", str(project)],
+            capture_output=True, text=True, timeout=180, check=False,
+            env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
+        )
+        assert result.returncode == expected, result.stderr[-2000:]
 
 
-def test_python310_tomli_fallback_import_path(monkeypatch):
-    module_name = "polyguard._runner_python310_compat_test"
-    compat = types.ModuleType(module_name)
-    fake_tomli = types.ModuleType("tomli")
-    fake_tomli.loads = lambda value: {"compat": value}
-    monkeypatch.setitem(sys.modules, "tomli", fake_tomli)
-    monkeypatch.setitem(sys.modules, module_name, compat)
-    original_import = builtins.__import__
+def test_console_script_and_npm_wrapper_dispatch():
+    # The installed console script and the npm launcher must both dispatch
+    # to the same CLI; either silently no-oping would stay green otherwise.
+    import os
+    import shutil
+    import subprocess
 
-    def python310_import(name, *args, **kwargs):
-        if name == "tomllib":
-            raise ModuleNotFoundError("simulated Python 3.10 without tomllib")
-        return original_import(name, *args, **kwargs)
+    REPO_ROOT = Path(__file__).resolve().parents[1]
+    console = shutil.which("polyguard")
+    if console is None:
+        sibling = Path(sys.executable).parent / "polyguard"
+        console = str(sibling) if sibling.exists() else None
+    if console is None:
+        pytest.skip("polyguard console script not installed in this environment")
+    result = subprocess.run(
+        [console, "--version"], capture_output=True, text=True, timeout=60, check=False
+    )
+    assert result.returncode == 0
+    assert result.stdout.strip()
 
-    monkeypatch.setattr(builtins, "__import__", python310_import)
-    source_path = Path(runner.__file__)
-    source = source_path.read_text(encoding="utf-8")
-    exec(compile(source, str(source_path), "exec"), compat.__dict__)
-    assert compat.tomllib is fake_tomli
-    assert compat.tomllib.loads("x") == {"compat": "x"}
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available for the npm wrapper check")
+    wrapper = REPO_ROOT / "npm" / "bin" / "polyguard.cjs"
+    result = subprocess.run(
+        [node, str(wrapper), "--version"],
+        capture_output=True, text=True, timeout=120, check=False,
+        env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.stdout.strip()
 
 
 def test_project_files_skips_paths_that_cannot_be_resolved(tmp_path, monkeypatch):

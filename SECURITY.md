@@ -29,6 +29,9 @@ issue for an undisclosed vulnerability. You can expect an initial response withi
   file discovery, or reading/writing outside the intended directory.
 - Crashes or unhandled exceptions that produce a verdict other than FAIL when evidence is
   missing or malformed.
+- The shipped entry points themselves: the npm launcher (`npm/bin/polyguard.cjs`,
+  which selects the interpreter via `POLYGUARD_PYTHON`) and the
+  `python -m polyguard.cli` dispatch it spawns.
 
 ## Out of scope
 

@@ -47,6 +47,7 @@ polyguard = ["SKILL.md"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+xfail_strict = true
 
 [tool.ruff]
 line-length = 120

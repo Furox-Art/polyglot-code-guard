@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import shlex
@@ -17,12 +18,9 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import Path, PureWindowsPath
 from threading import Thread
-from typing import Iterable
+from typing import Any, Iterable
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef, import-not-found]
+import tomllib
 
 
 LOGGER = logging.getLogger(__name__)
@@ -196,11 +194,50 @@ def _in_test_tree(root: Path, path: Path) -> bool:
     return any(part.lower() in {"test", "tests", "spec", "specs"} for part in relative.parts[:-1])
 
 
+MAX_XML_REPORT_BYTES = 64 * 1024 * 1024
+MAX_CONFIG_BYTES = 1_000_000
+
+
 def _safe_read(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8", errors="ignore")[:1_000_000]
+        # Bounded read first, decode second: read_text()[:cap] still
+        # materializes the whole file (a 300 MB sparse file was fully
+        # read to return 1 MB).
+        with path.open("rb") as fh:
+            return fh.read(1_000_000).decode("utf-8", errors="ignore")
     except OSError:
         return ""
+
+
+def _parse_xml_file(path: Path) -> Any:
+    """Parse an XML report file under a hard size cap (streamed read)."""
+    with path.open("rb") as fh:
+        data = fh.read(MAX_XML_REPORT_BYTES + 1)
+    if len(data) > MAX_XML_REPORT_BYTES:
+        raise ET.ParseError("XML report exceeds size limit")
+    return ET.fromstring(data)
+
+
+def _validate_timeout(timeout: object) -> float:
+    """One typed timeout contract for CLI and library callers.
+
+    Bools, NaN/inf, huge magnitudes, and non-numbers are refused here —
+    downstream, ``wait(timeout=10**10)`` overflows the C clock and a
+    bool silently meant 1 second.
+    """
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        raise ValueError("Timeout must be a number of seconds between 1 and 3600.")
+    try:
+        value = float(timeout)
+    except OverflowError:
+        raise ValueError("Timeout must be a number of seconds between 1 and 3600.") from None
+    if not math.isfinite(value) or not 1 <= value <= 3600:
+        raise ValueError("Timeout must be a number of seconds between 1 and 3600.")
+    return value
+
+
+_CMAKE_BRACKET_RE = re.compile(r"\[(=*)\[")
+_CMAKE_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _cmake_invocations(text: str) -> list[tuple[str, list[str]]]:
@@ -208,7 +245,9 @@ def _cmake_invocations(text: str) -> list[tuple[str, list[str]]]:
     commands: list[tuple[str, list[str]]] = []
 
     def bracket_end(start: int) -> int | None:
-        opener = re.match(r"\[(=*)\[", text[start:])
+        # pos-anchored match: text[start:] copies the suffix per call,
+        # making the scan quadratic on large CMake files.
+        opener = _CMAKE_BRACKET_RE.match(text, start)
         if not opener:
             return None
         closer = f"]{opener.group(1)}]"
@@ -236,7 +275,7 @@ def _cmake_invocations(text: str) -> list[tuple[str, list[str]]]:
                     break
                 index = end
                 continue
-        match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[index:])
+        match = _CMAKE_NAME_RE.match(text, index)
         if not match:
             index += 1
             continue
@@ -462,6 +501,14 @@ def _has_test(files: Iterable[Path], language: str, root: Path | None = None) ->
     all_files = list(files)
     base = root.resolve() if root else None
     node_test_files = _node_test_file_paths(base, all_files) if language == "javascript" and base is not None else set()
+    # Compute native test targets once per scan (with an explicit root);
+    # previously every C/C++ source re-ran the whole CMake discovery,
+    # which re-read and re-resolved every file each time (quadratic).
+    precomputed_native_targets = (
+        _cmake_native_test_targets(all_files, base, language)
+        if language in {"c", "cpp"} and base is not None
+        else None
+    )
     for path in all_files:
         name = path.name.lower()
         suffix = path.suffix.lower()
@@ -502,14 +549,19 @@ def _has_test(files: Iterable[Path], language: str, root: Path | None = None) ->
                 return True
         elif language == "ruby" and suffix == ".rb":
             is_test_file = in_test_tree or name.startswith("test_") or name.endswith("_spec.rb")
-            if is_test_file and re.search(r"\b(?:it|specify|example)\s+['\"].+?\bdo\b|\bdef\s+test_\w+", content, re.S):
+            if is_test_file and re.search(r"\b(?:it|specify|example)\s+(['\"])[^'\"]*?\1\s+do\b|\bdef\s+test_\w+", content, re.S):
                 return True
         elif language == "swift" and suffix == ".swift":
             if in_test_tree and re.search(r"(?:\bfunc\s+test\w*\s*\(|@Test\b)", content):
                 return True
         elif language in {"c", "cpp"} and suffix in _NATIVE_SOURCE_SUFFIXES:
             if _native_test_source(path, language, base or path.parent):
-                if _cmake_native_test_targets(all_files, base or path.parent, language):
+                targets = (
+                    precomputed_native_targets
+                    if precomputed_native_targets is not None
+                    else _cmake_native_test_targets(all_files, base or path.parent, language)
+                )
+                if targets:
                     return True
     return False
 
@@ -540,14 +592,17 @@ def _default_plans(root: Path, files: Iterable[Path] | None = None) -> dict[str,
         source_paths = sorted(p.relative_to(root).as_posix() for p in files if p.suffix.lower() == ".py")
         plans["python"] = [
             [sys.executable, "-m", "compileall", "-q", *source_paths],
-            [sys.executable, "-m", "pytest", "-q", *test_paths],
+            # -o addopts= clears project addopts (-qq would hide the real
+            # summary and the skipped gate; -s would let import-time
+            # prints forge a "999 passed" evidence line).
+            [sys.executable, "-m", "pytest", "-q", "-o", "addopts=", "-p", "no:cacheprovider", *test_paths],
         ]
 
     if "cargo.toml" in names or any(p.suffix.lower() == ".rs" for p in files):
         cargo_manifest = root / "Cargo.toml"
         try:
             cargo_data = tomllib.loads(_safe_read(cargo_manifest)) if cargo_manifest.exists() else {}
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             cargo_data = {}
         workspace = cargo_data.get("workspace")
         if isinstance(workspace, dict):
@@ -726,7 +781,7 @@ def _maven_module_roots(root: Path, files: list[Path]) -> set[Path]:
     module_roots: set[Path] = set()
     for pom in (path for path in files if path.name.lower() == "pom.xml"):
         try:
-            document = ET.parse(pom).getroot()
+            document = _parse_xml_file(pom)
         except (ET.ParseError, OSError):
             continue
         for node in document.iter():
@@ -768,7 +823,7 @@ def _cargo_workspace_member_roots(root: Path, files: list[Path]) -> set[Path]:
     for manifest in manifests:
         try:
             data = tomllib.loads(_safe_read(manifest))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             continue
         workspace = data.get("workspace", {})
         members = workspace.get("members", []) if isinstance(workspace, dict) else []
@@ -802,7 +857,9 @@ def _npm_workspace_roots(root: Path, files: list[Path]) -> set[Path]:
     for package_file in package_files:
         try:
             data = json.loads(_safe_read(package_file))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
+            continue
+        if not isinstance(data, dict):
             continue
         spec = data.get("workspaces", [])
         patterns = spec.get("packages", []) if isinstance(spec, dict) else spec
@@ -837,7 +894,7 @@ def _gradle_member_roots(root: Path, files: list[Path]) -> set[Path]:
             content,
         ):
             project_dirs[match.group(1)] = match.group(2)
-        include_arguments = [match.group(1) for match in re.finditer(r"\binclude\s*\((.*?)\)", content, re.DOTALL)]
+        include_arguments = [match.group(1) for match in re.finditer(r"\binclude\s*\(([^()]*)\)", content, re.DOTALL)]
         include_arguments.extend(match.group(1) for match in re.finditer(r"\binclude\s+([^\n]+)", content))
         for arguments in include_arguments:
             for project_path in re.findall(r"['\"](:[^'\"]+)['\"]", arguments):
@@ -987,8 +1044,12 @@ def _load_config(root: Path, config_path: str | Path | None) -> tuple[set[str], 
             raise ValueError(f"Configuration file does not exist: {path}")
         return set(), {}
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, ValueError) as exc:
+        with path.open("rb") as fh:
+            raw = fh.read(MAX_CONFIG_BYTES + 1)
+        if len(raw) > MAX_CONFIG_BYTES:
+            raise ValueError(f"Configuration file exceeds the maximum size of {MAX_CONFIG_BYTES} bytes: {path}")
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError(f"Could not read TOML configuration {path}: {exc}") from exc
 
     if not isinstance(data, dict) or set(data) - {"project", "checks"}:
@@ -1148,7 +1209,9 @@ def _javascript_junit_evidence(
         skipped_text = element.attrib.get("skipped", "0")
         if re.fullmatch(r"[0-9]+", skipped_text) is None:
             return None, "Node JUnit report contains an invalid skipped-test count."
-        if int(skipped_text) > 0:
+        # No int() conversion: a >4300-digit count raised ValueError out
+        # of the parser (crashing sibling units) instead of refusing.
+        if skipped_text.strip("0"):
             return None, "Node JUnit report contains skipped test case(s)."
 
     cases = [node for node in document.iter() if _xml_local_name(node.tag) == "testcase"]
@@ -1179,7 +1242,9 @@ def _javascript_junit_evidence(
         if "skipped" in child_names:
             return None, "Node JUnit report contains skipped test case(s)."
         if {"failure", "error"}.intersection(child_names):
-            continue
+            # A failing case must not be silently dropped while sibling
+            # passes are counted (skipped cases already refuse above).
+            return None, "Node JUnit report contains failing test case(s)."
         passed += 1
 
     if passed:
@@ -1207,10 +1272,11 @@ def _execution_evidence(
     if language == "go":
         passed = 0
         skipped = False
+        failed = False
         for line in output.splitlines():
             try:
                 event = json.loads(line)
-            except (json.JSONDecodeError, TypeError):
+            except (ValueError, TypeError, RecursionError):
                 continue
             if not isinstance(event, dict):
                 return None, "go test JSON event must be an object."
@@ -1239,10 +1305,14 @@ def _execution_evidence(
                 return None, "go test JSON event has an invalid Elapsed field."
             if action == "skip":
                 skipped = True
+            if action == "fail" and isinstance(event.get("Test"), str) and event.get("Test"):
+                failed = True
             if action == "pass" and isinstance(event.get("Test"), str) and event.get("Test"):
                 passed += 1
         if skipped:
             return None, "go test JSON reported skipped test(s)."
+        if failed:
+            return None, "go test JSON reported failing test(s)."
         if passed:
             return passed, f"go test JSON: {passed} passing test event(s)"
         return None, "go test JSON contained no passing test events."
@@ -1312,7 +1382,7 @@ def _parse_junit_xml(path: Path) -> tuple[int, int, int]:
     Testcase records are authoritative. Aggregate suite counters alone are not
     accepted because they can describe an empty, stale, or skip-only suite.
     """
-    root = ET.parse(path).getroot()
+    root = _parse_xml_file(path)
     root_name = _xml_local_name(root.tag)
     if root_name not in {"testsuite", "testsuites"}:
         raise ValueError(f"Unexpected JUnit root element: {root_name}.")
@@ -1359,7 +1429,7 @@ def _parse_junit_xml(path: Path) -> tuple[int, int, int]:
 
 def _parse_trx(path: Path) -> tuple[int, int, int]:
     """Return (tests, failures+errors, skipped) from a VSTest TRX file."""
-    root = ET.parse(path).getroot()
+    root = _parse_xml_file(path)
     if _xml_local_name(root.tag) != "testrun":
         raise ValueError("TRX root element must be TestRun.")
     summaries = [node for node in list(root) if _xml_local_name(node.tag) == "resultsummary"]
@@ -1450,7 +1520,11 @@ def _native_report_paths(language: str, root: Path) -> list[Path]:
 
 def _report_fingerprint(path: Path) -> tuple[int, int, int, int, str]:
     stat = path.stat()
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    _digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            _digest.update(chunk)
+    digest = _digest.hexdigest()
     return (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, digest)
 
 
@@ -1561,15 +1635,21 @@ def _run_command(
     command: list[str],
     *,
     cwd: Path,
-    timeout: int,
+    timeout: float,
 ) -> subprocess.CompletedProcess[str]:
     """Run one command with bounded output capture and process-tree timeout cleanup."""
+    timeout = _validate_timeout(timeout)  # before Popen: no orphan on bad values
+    # PYTEST_ADDOPTS is operator/project-controlled input that can inject
+    # flags (e.g. -qq/-s) into built-in pytest runs and forge evidence;
+    # the built-in plan already clears ini addopts via -o.
+    child_env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
     process = subprocess.Popen(
         command,
         cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         shell=False,
+        env=child_env,
         start_new_session=(os.name == "posix"),
     )
     output_tail = bytearray()
@@ -1609,7 +1689,10 @@ def _run_command(
         # A descendant released with the process tree can keep the inherited
         # pipe open. Closing the pipe under a blocked reader hangs on Windows,
         # so a stuck daemon reader is abandoned until the descendant exits.
-        reader.join(timeout=10)
+        # Short bound: on Windows a grandchild holding the pipe outlives the
+        # leader and taskkill /T cannot reach it, so waiting longer only
+        # stalls the report (the daemon reader stays blocked harmlessly).
+        reader.join(timeout=2)
         if not reader.is_alive() and process.stdout is not None:
             process.stdout.close()
         output = output_tail.decode("utf-8", errors="replace")
@@ -1628,7 +1711,7 @@ def _failure_report(reason: str, language: str = "configuration") -> dict:
 
 def run_checks(
     root: Path,
-    timeout: int = 120,
+    timeout: float = 120,
     config_path: str | Path | None = None,
 ) -> dict:
     """Run project checks; an unexpected verifier crash fails closed with a report."""
@@ -1638,14 +1721,59 @@ def run_checks(
         return _failure_report(f"Verifier crashed: {type(exc).__name__}: {exc}", "project")
 
 
+def _cargo_runner_configured(root: Path) -> bool:
+    """True when any Cargo config in scope sets a test runner.
+
+    ``cargo test`` honors ``target.<triple>.runner`` from project
+    ``.cargo/config.toml`` (and ancestors / CARGO_HOME): a forged runner
+    script can print a passing summary without executing any test, so
+    runner-configured projects are refused fail-closed instead.
+    """
+    for key in os.environ:
+        if key.startswith("CARGO_") and key.endswith("_RUNNER") and os.environ[key].strip():
+            return True
+    candidates: list[Path] = []
+    current = root.resolve()
+    while True:
+        candidates.append(current / ".cargo" / "config.toml")
+        candidates.append(current / ".cargo" / "config")
+        if current.parent == current:
+            break
+        current = current.parent
+    cargo_home = os.environ.get("CARGO_HOME")
+    home_cargo = Path(cargo_home) if cargo_home else Path.home() / ".cargo"
+    candidates.append(home_cargo / "config.toml")
+    candidates.append(home_cargo / "config")
+    for cfg in candidates:
+        if not cfg.is_file():
+            continue
+        try:
+            data = tomllib.loads(_safe_read(cfg))
+        except (ValueError, TypeError, RecursionError):
+            return True  # unparsable config: refuse rather than guess
+        if not isinstance(data, dict):
+            continue
+        build = data.get("build")
+        if isinstance(build, dict) and isinstance(build.get("runner"), str) and build["runner"].strip():
+            return True
+        target = data.get("target")
+        if isinstance(target, dict):
+            for value in target.values():
+                if isinstance(value, dict) and isinstance(value.get("runner"), str) and value["runner"].strip():
+                    return True
+    return False
+
+
 def _run_checks(
     root: Path,
-    timeout: int,
+    timeout: float,
     config_path: str | Path | None,
 ) -> dict:
     root = root.expanduser().resolve()
-    if timeout < 1:
-        return _failure_report("Timeout must be at least 1 second.")
+    try:
+        timeout = _validate_timeout(timeout)
+    except ValueError as exc:
+        return _failure_report(str(exc))
     if not root.is_dir():
         return _failure_report("Project directory does not exist.", "project")
 
@@ -1707,6 +1835,22 @@ def _run_checks(
                     2,
                     0.0,
                     "Language was required by configuration but no check commands were provided.",
+                    project_root=project_root,
+                )
+            )
+            continue
+
+        if language == "rust" and not custom_commands and _cargo_runner_configured(unit.root):
+            # A configured cargo runner replaces the test binary: its
+            # stdout is not evidence any test ran (forged PASS vector).
+            results.append(
+                CheckResult(
+                    language,
+                    "FAIL",
+                    commands,
+                    2,
+                    0.0,
+                    "Cargo runner configuration is not accepted: remove target runner settings from Cargo config.",
                     project_root=project_root,
                 )
             )

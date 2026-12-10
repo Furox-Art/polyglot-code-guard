@@ -163,8 +163,9 @@ python -m twine check dist/*
 
 The CI `lint` job additionally runs `ruff check .`, `ruff format --check .` and
 `mypy src/polyguard` with pinned tool versions, so the shipped `py.typed` package is
-type-checked on pushes and pull requests to `main`. `.github/workflows/codeql.yml` runs CodeQL
-for Python and JavaScript on pushes and pull requests to `main`, and weekly. Ruff and mypy
+type-checked on pushes and pull requests. `.github/workflows/codeql.yml` runs CodeQL
+for Python and JavaScript on pushes and pull requests to `main`, and weekly, and
+`.github/workflows/docs.yml` builds the documentation site. Ruff and mypy
 settings live in `pyproject.toml`.
 
 ## Publishing

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Capital `.C` files are classified as C++ (one shared source
+  classification across discovery and plans), and the per-language CMake
+  command lists no longer alias one list object.
+- Duplicate `[checks.*]` config sections that normalize to the same
+  language are refused instead of silently overwriting each other.
+- Node JUnit and TRX counters parse through the same ASCII-only strict
+  integer as the plain JUnit path (negative/non-ASCII digits rejected).
+- JS runner selection recognizes `peerDependencies`, still behind the
+  `npx --no-install` evidence gate.
+
+### Changed
+
+- PyPI publishing gained the same prerelease/ancestor guards as npm and
+  version-lockstep checks across all four version surfaces; the docs
+  site gained its deploy workflow; dev-setup docs install `build`/`twine`
+  before packaging checks; npm `engines.node` floor raised to 18.15.
+
 ## [v0.5.2] - 2026-12-05
 
 ### Added
