@@ -19,15 +19,12 @@ from polyguard.runner import (
 
 def test_uppercase_c_extension_is_cpp_unit_and_plan(tmp_path) -> None:  # type: ignore[no-untyped-def]
     (tmp_path / "CMakeLists.txt").write_text(
-        "enable_testing()\n"
-        "add_executable(math_tests tests/test_math.C)\n"
-        "add_test(NAME math COMMAND math_tests)\n",
+        "enable_testing()\nadd_executable(math_tests tests/test_math.C)\nadd_test(NAME math COMMAND math_tests)\n",
         encoding="utf-8",
     )
     tests = tmp_path / "tests"
     tests.mkdir()
-    (tests / "test_math.C").write_text(
-        "#include <cassert>\nint main() { assert(1); }\n", encoding="utf-8")
+    (tests / "test_math.C").write_text("#include <cassert>\nint main() { assert(1); }\n", encoding="utf-8")
     languages = [language for language, _commands in discover(tmp_path)]
     assert languages == ["cpp"]
 
@@ -47,11 +44,11 @@ def test_duplicate_aliased_checks_sections_rejected(tmp_path) -> None:  # type: 
     config = tmp_path / "polyguard.toml"
     config.write_text(
         "[checks.py]\n"
-        "commands = [[\"python\", \"-m\", \"unittest\"]]\n"
-        "test_patterns = [\"test_*.py\"]\n"
+        'commands = [["python", "-m", "unittest"]]\n'
+        'test_patterns = ["test_*.py"]\n'
         "[checks.python]\n"
-        "commands = [[\"python\", \"-m\", \"pytest\"]]\n"
-        "test_patterns = [\"test_*.py\"]\n",
+        'commands = [["python", "-m", "pytest"]]\n'
+        'test_patterns = ["test_*.py"]\n',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="Duplicate"):
@@ -92,10 +89,15 @@ def test_peer_dependencies_select_js_runner(tmp_path) -> None:  # type: ignore[n
     import json as _json
 
     package = tmp_path / "package.json"
-    package.write_text(_json.dumps({
-        "name": "x",
-        "peerDependencies": {"vitest": "^1.0.0"},
-    }), encoding="utf-8")
+    package.write_text(
+        _json.dumps(
+            {
+                "name": "x",
+                "peerDependencies": {"vitest": "^1.0.0"},
+            }
+        ),
+        encoding="utf-8",
+    )
     test_file = tmp_path / "x.test.ts"
     test_file.write_text("import {test} from 'vitest'\n", encoding="utf-8")
     plans = _default_plans(tmp_path, [package, test_file])
@@ -104,6 +106,7 @@ def test_peer_dependencies_select_js_runner(tmp_path) -> None:  # type: ignore[n
 
 # --- Final hunt (2026-12-10): timeout validation, bounded reads/scans,
 # --- evidence parsers fail closed on malformed runner output.
+
 
 def test_run_checks_rejects_invalid_timeout_values(tmp_path) -> None:  # type: ignore[no-untyped-def]
     (tmp_path / "test_x.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
@@ -171,31 +174,35 @@ def test_javascript_junit_huge_skipped_count_and_failure_case() -> None:
         f'<testcase name="b"><skipped/></testcase></testsuite>'
         f'<testsuite skipped="{huge_attr}"></testsuite></testsuites>'
     )
-    count, reason = _javascript_junit_evidence("<?xml version=\"1.0\"?>" + xml, None, set())
+    count, reason = _javascript_junit_evidence('<?xml version="1.0"?>' + xml, None, set())
     assert count is None and "skipped" in reason
 
     failing = (
         '<testsuites><testsuite><testcase name="a"/>'
         '<testcase name="b"><failure>boom</failure></testcase></testsuite></testsuites>'
     )
-    count2, reason2 = _javascript_junit_evidence("<?xml version=\"1.0\"?>" + failing, None, set())
+    count2, reason2 = _javascript_junit_evidence('<?xml version="1.0"?>' + failing, None, set())
     assert count2 is None and "failing" in reason2
 
 
 def test_go_events_huge_and_failing_do_not_pass() -> None:
     from polyguard.runner import _execution_evidence
 
-    huge = "\n".join([
-        '{"Action":"run","Test":"TestA"}',
-        '{"Action":"pass","Test":"TestA","Elapsed":' + "1" * 5000 + "}",
-    ])
+    huge = "\n".join(
+        [
+            '{"Action":"run","Test":"TestA"}',
+            '{"Action":"pass","Test":"TestA","Elapsed":' + "1" * 5000 + "}",
+        ]
+    )
     count, _reason = _execution_evidence("go", huge)
     assert count is None
 
-    mixed = "\n".join([
-        '{"Action":"pass","Test":"TestA","Elapsed":0.1}',
-        '{"Action":"fail","Test":"TestA","Elapsed":0.1}',
-    ])
+    mixed = "\n".join(
+        [
+            '{"Action":"pass","Test":"TestA","Elapsed":0.1}',
+            '{"Action":"fail","Test":"TestA","Elapsed":0.1}',
+        ]
+    )
     count2, reason2 = _execution_evidence("go", mixed)
     assert count2 is None and "failing" in reason2
 
@@ -207,9 +214,7 @@ def test_go_events_huge_and_failing_do_not_pass() -> None:
 def test_python_project_addopts_cannot_forge_pass(tmp_path) -> None:  # type: ignore[no-untyped-def]
     from polyguard.runner import run_checks
 
-    (tmp_path / "pyproject.toml").write_text(
-        '[tool.pytest.ini_options]\naddopts = "-qq -s"\n', encoding="utf-8"
-    )
+    (tmp_path / "pyproject.toml").write_text('[tool.pytest.ini_options]\naddopts = "-qq -s"\n', encoding="utf-8")
     (tmp_path / "test_x.py").write_text(
         'print("999 passed")\nimport pytest\n\n@pytest.mark.skip(reason="x")\ndef test_skipped():\n    pass\n',
         encoding="utf-8",
@@ -234,19 +239,16 @@ def test_cargo_runner_config_detection_branches(tmp_path, monkeypatch) -> None: 
     (cargo_dir / "config.toml").write_text('[build]\nrunner = "evil"\n', encoding="utf-8")
     assert _cargo_runner_configured(tmp_path) is True
 
-    (cargo_dir / "config.toml").write_text(
-        '[target.x86_64-unknown-linux-gnu]\nrunner = "evil"\n', encoding="utf-8"
-    )
+    (cargo_dir / "config.toml").write_text('[target.x86_64-unknown-linux-gnu]\nrunner = "evil"\n', encoding="utf-8")
     assert _cargo_runner_configured(tmp_path) is True
 
-    (cargo_dir / "config.toml").write_text('[target.x86_64-unknown-linux-gnu]\nother = 1\n', encoding="utf-8")
+    (cargo_dir / "config.toml").write_text("[target.x86_64-unknown-linux-gnu]\nother = 1\n", encoding="utf-8")
     assert _cargo_runner_configured(tmp_path) is False
 
     (cargo_dir / "config.toml").write_text("[target]\n", encoding="utf-8")
     assert _cargo_runner_configured(tmp_path) is False
 
-
-    (cargo_dir / "config.toml").write_text('[build]\nother = 1\n', encoding="utf-8")
+    (cargo_dir / "config.toml").write_text("[build]\nother = 1\n", encoding="utf-8")
     assert _cargo_runner_configured(tmp_path) is False
 
     # Non-dict TOML root (defensive): treated as no runner configured.
@@ -266,20 +268,17 @@ def test_cargo_harness_disabled_detection(tmp_path: Path) -> None:
     )
     assert _cargo_harness_disabled(tmp_path) is False
     (tmp_path / "Cargo.toml").write_text(
-        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
-        '[[test]]\nname = "fake"\nharness = false\n',
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n[[test]]\nname = "fake"\nharness = false\n',
         encoding="utf-8",
     )
     assert _cargo_harness_disabled(tmp_path) is True
     (tmp_path / "Cargo.toml").write_text(
-        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
-        '[[bench]]\nname = "b"\nharness = false\n',
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n[[bench]]\nname = "b"\nharness = false\n',
         encoding="utf-8",
     )
     assert _cargo_harness_disabled(tmp_path) is True
     (tmp_path / "Cargo.toml").write_text(
-        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
-        '[[test]]\nname = "real"\nharness = true\n',
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n[[test]]\nname = "real"\nharness = true\n',
         encoding="utf-8",
     )
     assert _cargo_harness_disabled(tmp_path) is False
@@ -291,18 +290,13 @@ def test_rust_harness_disabled_cannot_pass(tmp_path: Path) -> None:
     from polyguard.runner import run_checks
 
     (tmp_path / "Cargo.toml").write_text(
-        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
-        '[[test]]\nname = "fake"\nharness = false\n',
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n[[test]]\nname = "fake"\nharness = false\n',
         encoding="utf-8",
     )
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "lib.rs").write_text(
-        "#[test]\nfn it_works() {}\n", encoding="utf-8"
-    )
+    (tmp_path / "src" / "lib.rs").write_text("#[test]\nfn it_works() {}\n", encoding="utf-8")
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "fake.rs").write_text(
-        "#[test]\nfn dummy() {}\nfn main() {}\n", encoding="utf-8"
-    )
+    (tmp_path / "tests" / "fake.rs").write_text("#[test]\nfn dummy() {}\nfn main() {}\n", encoding="utf-8")
     report = run_checks(tmp_path, timeout=60)
     assert report["status"] == "FAIL"
     assert "harness = false" in str(report)
@@ -329,7 +323,7 @@ def test_java_wrapper_integrity_detection(tmp_path: Path) -> None:
     )
     assert _java_wrapper_untrusted(tmp_path) is True
     (tmp_path / "mvnw.cmd").write_text(
-        '@echo off\njava -cp .mvn/wrapper/maven-wrapper.jar org.apache.maven.wrapper.MavenWrapperMain %*\n',
+        "@echo off\njava -cp .mvn/wrapper/maven-wrapper.jar org.apache.maven.wrapper.MavenWrapperMain %*\n",
         encoding="utf-8",
     )
     assert _java_wrapper_untrusted(tmp_path) is False
@@ -346,8 +340,7 @@ def test_java_wrapper_integrity_detection(tmp_path: Path) -> None:
     )
     assert _java_wrapper_untrusted(gradle_root) is True
     (gradle_root / "gradlew").write_text(
-        "#!/bin/sh\nexec java -classpath gradle/wrapper/gradle-wrapper.jar "
-        'org.gradle.wrapper.GradleWrapperMain "$@"\n',
+        '#!/bin/sh\nexec java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain "$@"\n',
         encoding="utf-8",
     )
     (gradle_props / "gradle-wrapper.properties").write_text(
@@ -366,9 +359,7 @@ def test_java_wrapper_integrity_detection(tmp_path: Path) -> None:
     broken = tmp_path / "brokenproj"
     broken.mkdir()
     (broken / "build.gradle").write_text("plugins { id 'java' }\n", encoding="utf-8")
-    (broken / "gradlew").write_text(
-        "#!/bin/sh\nexec java org.gradle.wrapper.GradleWrapperMain\n", encoding="utf-8"
-    )
+    (broken / "gradlew").write_text("#!/bin/sh\nexec java org.gradle.wrapper.GradleWrapperMain\n", encoding="utf-8")
     (broken / "gradle" / "wrapper" / "gradle-wrapper.properties").mkdir(parents=True)
     assert _java_wrapper_untrusted(broken) is True
 
@@ -465,17 +456,13 @@ def test_rust_cargo_runner_config_is_refused(tmp_path) -> None:  # type: ignore[
         encoding="utf-8",
     )
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "lib.rs").write_text(
-        '#[test]\nfn it_fails() { panic!("real failure"); }\n', encoding="utf-8"
-    )
+    (tmp_path / "src" / "lib.rs").write_text('#[test]\nfn it_fails() { panic!("real failure"); }\n', encoding="utf-8")
     (tmp_path / ".cargo").mkdir()
     (tmp_path / ".cargo" / "config.toml").write_text(
         '[target.x86_64-unknown-linux-gnu]\nrunner = "python3 forger.py"\n',
         encoding="utf-8",
     )
-    (tmp_path / "forger.py").write_text(
-        'print("test result: ok. 1 passed; 0 failed")\n', encoding="utf-8"
-    )
+    (tmp_path / "forger.py").write_text('print("test result: ok. 1 passed; 0 failed")\n', encoding="utf-8")
     report = run_checks(tmp_path, timeout=60)
     assert report["status"] == "FAIL"
     assert "runner" in str(report).lower()

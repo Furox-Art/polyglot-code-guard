@@ -1026,18 +1026,17 @@ def test_cli_module_main_guard_dispatches_exit_codes(tmp_path, monkeypatch):
 
     passing = tmp_path / "passing"
     passing.mkdir()
-    (passing / "test_ok.py").write_text(
-        "def test_ok():\n    assert True\n", encoding="utf-8"
-    )
+    (passing / "test_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
     failing = tmp_path / "failing"
     failing.mkdir()
-    (failing / "test_bad.py").write_text(
-        "def test_bad():\n    assert False\n", encoding="utf-8"
-    )
+    (failing / "test_bad.py").write_text("def test_bad():\n    assert False\n", encoding="utf-8")
     for project, expected in ((passing, 0), (failing, 1)):
         result = subprocess.run(
             [sys.executable, "-m", "polyguard.cli", "verify", "--path", str(project)],
-            capture_output=True, text=True, timeout=180, check=False,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
             env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
         )
         assert result.returncode == expected, result.stderr[-2000:]
@@ -1057,9 +1056,7 @@ def test_console_script_and_npm_wrapper_dispatch():
         console = str(sibling) if sibling.exists() else None
     if console is None:
         pytest.skip("polyguard console script not installed in this environment")
-    result = subprocess.run(
-        [console, "--version"], capture_output=True, text=True, timeout=60, check=False
-    )
+    result = subprocess.run([console, "--version"], capture_output=True, text=True, timeout=60, check=False)
     assert result.returncode == 0
     assert result.stdout.strip()
 
@@ -1069,7 +1066,10 @@ def test_console_script_and_npm_wrapper_dispatch():
     wrapper = REPO_ROOT / "npm" / "bin" / "polyguard.cjs"
     result = subprocess.run(
         [node, str(wrapper), "--version"],
-        capture_output=True, text=True, timeout=120, check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
         env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
     )
     assert result.returncode == 0, result.stderr[-2000:]

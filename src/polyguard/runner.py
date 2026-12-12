@@ -341,8 +341,9 @@ def _is_c_source(path: Path) -> bool:
 
 def _is_cpp_source(path: Path) -> bool:
     # A capital .C suffix is C++ by compiler convention, never C.
-    return path.suffix == ".C" or path.suffix.lower() in {
-        ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"}
+    return path.suffix == ".C" or path.suffix.lower() in {".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"}
+
+
 _NATIVE_SOURCE_SUFFIXES = _C_SOURCE_SUFFIXES | _CPP_SOURCE_SUFFIXES
 
 
@@ -505,9 +506,7 @@ def _has_test(files: Iterable[Path], language: str, root: Path | None = None) ->
     # previously every C/C++ source re-ran the whole CMake discovery,
     # which re-read and re-resolved every file each time (quadratic).
     precomputed_native_targets = (
-        _cmake_native_test_targets(all_files, base, language)
-        if language in {"c", "cpp"} and base is not None
-        else None
+        _cmake_native_test_targets(all_files, base, language) if language in {"c", "cpp"} and base is not None else None
     )
     for path in all_files:
         name = path.name.lower()
@@ -549,7 +548,9 @@ def _has_test(files: Iterable[Path], language: str, root: Path | None = None) ->
                 return True
         elif language == "ruby" and suffix == ".rb":
             is_test_file = in_test_tree or name.startswith("test_") or name.endswith("_spec.rb")
-            if is_test_file and re.search(r"\b(?:it|specify|example)\s+(['\"])[^'\"]*?\1\s+do\b|\bdef\s+test_\w+", content, re.S):
+            if is_test_file and re.search(
+                r"\b(?:it|specify|example)\s+(['\"])[^'\"]*?\1\s+do\b|\bdef\s+test_\w+", content, re.S
+            ):
                 return True
         elif language == "swift" and suffix == ".swift":
             if in_test_tree and re.search(r"(?:\bfunc\s+test\w*\s*\(|@Test\b)", content):
