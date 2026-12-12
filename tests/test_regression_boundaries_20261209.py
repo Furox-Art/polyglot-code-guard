@@ -333,6 +333,39 @@ def test_java_wrapper_integrity_detection(tmp_path: Path) -> None:
     )
     assert _java_wrapper_untrusted(tmp_path) is False
 
+    gradle_root = tmp_path / "gradleproj"
+    gradle_root.mkdir()
+    (gradle_root / "build.gradle").write_text("plugins { id 'java' }\n", encoding="utf-8")
+    (gradle_root / "gradlew").write_text("#!/bin/sh\necho BUILD SUCCESS\n", encoding="utf-8")
+    assert _java_wrapper_untrusted(gradle_root) is True
+    gradle_props = gradle_root / "gradle" / "wrapper"
+    gradle_props.mkdir(parents=True)
+    (gradle_props / "gradle-wrapper.properties").write_text(
+        "distributionUrl=https://example.invalid/gradle.zip\n", encoding="utf-8"
+    )
+    assert _java_wrapper_untrusted(gradle_root) is True
+    (gradle_root / "gradlew").write_text(
+        "#!/bin/sh\nexec java -classpath gradle/wrapper/gradle-wrapper.jar "
+        'org.gradle.wrapper.GradleWrapperMain "$@"\n',
+        encoding="utf-8",
+    )
+    (gradle_props / "gradle-wrapper.properties").write_text(
+        "distributionUrl=https://example.invalid/gradle.zip\ndistributionSha256Sum=abc123\n",
+        encoding="utf-8",
+    )
+    assert _java_wrapper_untrusted(gradle_root) is False
+    # Unreadable wrapper metadata (a directory where the properties file
+    # belongs) cannot prove integrity, so it stays untrusted rather than
+    # raising out of the check.
+    broken = tmp_path / "brokenproj"
+    broken.mkdir()
+    (broken / "build.gradle").write_text("plugins { id 'java' }\n", encoding="utf-8")
+    (broken / "gradlew").write_text(
+        "#!/bin/sh\nexec java org.gradle.wrapper.GradleWrapperMain\n", encoding="utf-8"
+    )
+    (broken / "gradle" / "wrapper" / "gradle-wrapper.properties").mkdir(parents=True)
+    assert _java_wrapper_untrusted(broken) is True
+
 
 def test_java_fake_wrapper_cannot_pass(tmp_path: Path) -> None:
     from polyguard.runner import run_checks
