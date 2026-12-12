@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -354,6 +355,11 @@ def test_java_wrapper_integrity_detection(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert _java_wrapper_untrusted(gradle_root) is False
+    # Marker present but no pinned distribution hash: still untrusted.
+    (gradle_props / "gradle-wrapper.properties").write_text(
+        "distributionUrl=https://example.invalid/gradle.zip\n", encoding="utf-8"
+    )
+    assert _java_wrapper_untrusted(gradle_root) is True
     # Unreadable wrapper metadata (a directory where the properties file
     # belongs) cannot prove integrity, so it stays untrusted rather than
     # raising out of the check.
