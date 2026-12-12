@@ -1721,6 +1721,70 @@ def run_checks(
         return _failure_report(f"Verifier crashed: {type(exc).__name__}: {exc}", "project")
 
 
+def _cargo_harness_disabled(root: Path) -> bool:
+    """True when a [[test]]/[[bench]] target disables the libtest harness.
+
+    With harness = false the binary is a plain program whose stdout can
+    print libtest-shaped lines that never came from a test run, so its
+    output is not execution evidence (forged PASS vector)."""
+    manifest = root / "Cargo.toml"
+    try:
+        data = tomllib.loads(_safe_read(manifest))
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+    def _walk(node: object, key: str = "") -> bool:
+        if isinstance(node, dict):
+            if key in {"test", "bench"} and node.get("harness") is False:
+                return True
+            return any(_walk(value, name) for name, value in node.items())
+        if isinstance(node, list):
+            return any(_walk(item, key) for item in node)
+        return False
+
+    return _walk(data)
+
+
+def _wrapper_integrity_ok(root: Path, wrapper_name: str, properties_rel: str, marker: str) -> bool:
+    """A project wrapper is trusted only when it looks like the genuine
+    Maven/Gradle wrapper: it invokes the wrapper jar and its properties
+    pin a distribution SHA-256. Anything else is project-controlled
+    code whose printed/written "evidence" proves nothing."""
+    wrapper = root / wrapper_name
+    properties = root / properties_rel
+    try:
+        if not wrapper.exists() or not properties.exists():
+            return False
+        wrapper_text = wrapper.read_text(encoding="utf-8", errors="ignore").lower()
+        properties_text = properties.read_text(encoding="utf-8", errors="ignore").lower()
+    except OSError:
+        return False
+    return marker in wrapper_text and "distributionsha256sum" in properties_text
+
+
+def _java_wrapper_untrusted(root: Path) -> bool:
+    """True when the selected Java build command would run a project
+    wrapper script that fails the integrity check above."""
+    try:
+        names = {entry.name for entry in root.iterdir()}
+    except OSError:
+        return False
+    if "pom.xml" in names:
+        for wrapper_name in ("mvnw.cmd", "mvnw"):
+            if wrapper_name in names:
+                return not _wrapper_integrity_ok(
+                    root, wrapper_name, ".mvn/wrapper/maven-wrapper.properties", "maven-wrapper"
+                )
+        return False
+    if names.intersection({"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"}):
+        for wrapper_name in ("gradlew.bat", "gradlew"):
+            if wrapper_name in names:
+                return not _wrapper_integrity_ok(
+                    root, wrapper_name, "gradle/wrapper/gradle-wrapper.properties", "gradle-wrapper"
+                )
+    return False
+
+
 def _cargo_runner_configured(root: Path) -> bool:
     """True when any Cargo config in scope sets a test runner.
 
@@ -1851,6 +1915,38 @@ def _run_checks(
                     2,
                     0.0,
                     "Cargo runner configuration is not accepted: remove target runner settings from Cargo config.",
+                    project_root=project_root,
+                )
+            )
+            continue
+
+        if language == "rust" and not custom_commands and _cargo_harness_disabled(unit.root):
+            # A harness=false target prints whatever it wants: libtest-shaped
+            # stdout from it is not evidence any test ran (forged PASS vector).
+            results.append(
+                CheckResult(
+                    language,
+                    "FAIL",
+                    commands,
+                    2,
+                    0.0,
+                    "Cargo test target with harness = false is not accepted: remove harness = false from Cargo.toml test/bench targets.",
+                    project_root=project_root,
+                )
+            )
+            continue
+
+        if language == "java" and not custom_commands and _java_wrapper_untrusted(unit.root):
+            # A project wrapper script controls its own stdout and report
+            # files; without wrapper integrity its "evidence" can be forged.
+            results.append(
+                CheckResult(
+                    language,
+                    "FAIL",
+                    commands,
+                    2,
+                    0.0,
+                    "Java wrapper script failed integrity checks (wrapper jar invocation or distribution SHA-256 pin missing): its output is not accepted as test evidence.",
                     project_root=project_root,
                 )
             )

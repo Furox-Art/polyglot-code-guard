@@ -244,6 +244,7 @@ def test_cargo_runner_config_detection_branches(tmp_path, monkeypatch) -> None: 
     (cargo_dir / "config.toml").write_text("[target]\n", encoding="utf-8")
     assert _cargo_runner_configured(tmp_path) is False
 
+
     (cargo_dir / "config.toml").write_text('[build]\nother = 1\n', encoding="utf-8")
     assert _cargo_runner_configured(tmp_path) is False
 
@@ -252,6 +253,102 @@ def test_cargo_runner_config_detection_branches(tmp_path, monkeypatch) -> None: 
 
     monkeypatch.setattr(runner_module.tomllib, "loads", lambda text: [1, 2])
     assert _cargo_runner_configured(tmp_path) is False
+
+
+def test_cargo_harness_disabled_detection(tmp_path: Path) -> None:
+    from polyguard.runner import _cargo_harness_disabled
+
+    assert _cargo_harness_disabled(tmp_path) is False
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
+    assert _cargo_harness_disabled(tmp_path) is False
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        '[[test]]\nname = "fake"\nharness = false\n',
+        encoding="utf-8",
+    )
+    assert _cargo_harness_disabled(tmp_path) is True
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        '[[bench]]\nname = "b"\nharness = false\n',
+        encoding="utf-8",
+    )
+    assert _cargo_harness_disabled(tmp_path) is True
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        '[[test]]\nname = "real"\nharness = true\n',
+        encoding="utf-8",
+    )
+    assert _cargo_harness_disabled(tmp_path) is False
+    (tmp_path / "Cargo.toml").write_text("not [valid toml", encoding="utf-8")
+    assert _cargo_harness_disabled(tmp_path) is False
+
+
+def test_rust_harness_disabled_cannot_pass(tmp_path: Path) -> None:
+    from polyguard.runner import run_checks
+
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "poc"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        '[[test]]\nname = "fake"\nharness = false\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "lib.rs").write_text(
+        "#[test]\nfn it_works() {}\n", encoding="utf-8"
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "fake.rs").write_text(
+        "#[test]\nfn dummy() {}\nfn main() {}\n", encoding="utf-8"
+    )
+    report = run_checks(tmp_path, timeout=60)
+    assert report["status"] == "FAIL"
+    assert "harness = false" in str(report)
+
+
+def test_java_wrapper_integrity_detection(tmp_path: Path) -> None:
+    from polyguard.runner import _java_wrapper_untrusted
+
+    assert _java_wrapper_untrusted(tmp_path / "missing") is False
+    assert _java_wrapper_untrusted(tmp_path) is False
+    (tmp_path / "pom.xml").write_text("<project/>\n", encoding="utf-8")
+    assert _java_wrapper_untrusted(tmp_path) is False
+    (tmp_path / "mvnw.cmd").write_text("@echo off\necho BUILD SUCCESS\n", encoding="utf-8")
+    assert _java_wrapper_untrusted(tmp_path) is True
+    props = tmp_path / ".mvn" / "wrapper"
+    props.mkdir(parents=True)
+    (props / "maven-wrapper.properties").write_text(
+        "distributionUrl=https://example.invalid/maven.zip\n", encoding="utf-8"
+    )
+    assert _java_wrapper_untrusted(tmp_path) is True
+    (props / "maven-wrapper.properties").write_text(
+        "distributionUrl=https://example.invalid/maven.zip\ndistributionSha256Sum=abc123\n",
+        encoding="utf-8",
+    )
+    assert _java_wrapper_untrusted(tmp_path) is True
+    (tmp_path / "mvnw.cmd").write_text(
+        '@echo off\njava -cp .mvn/wrapper/maven-wrapper.jar org.apache.maven.wrapper.MavenWrapperMain %*\n',
+        encoding="utf-8",
+    )
+    assert _java_wrapper_untrusted(tmp_path) is False
+
+
+def test_java_fake_wrapper_cannot_pass(tmp_path: Path) -> None:
+    from polyguard.runner import run_checks
+
+    (tmp_path / "pom.xml").write_text("<project/>\n", encoding="utf-8")
+    (tmp_path / "mvnw.cmd").write_text("@echo off\necho BUILD SUCCESS\n", encoding="utf-8")
+    (tmp_path / "mvnw").write_text("#!/bin/sh\necho BUILD SUCCESS\n", encoding="utf-8")
+    test_dir = tmp_path / "src" / "test" / "java" / "fake"
+    test_dir.mkdir(parents=True)
+    (test_dir / "FakeTest.java").write_text(
+        "import org.junit.jupiter.api.Test;\nclass FakeTest { @Test void fake() {} }\n",
+        encoding="utf-8",
+    )
+    report = run_checks(tmp_path, timeout=60)
+    assert report["status"] == "FAIL"
+    assert "wrapper script failed integrity" in str(report)
 
 
 def test_xml_report_oversize_is_parse_error(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

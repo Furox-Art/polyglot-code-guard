@@ -73,7 +73,7 @@ Exit code is **0** for PASS and **1** for FAIL. Missing tests, missing toolchain
 | C | CMake build and CTest | Counts per-test `Passed` records; aggregate pass percentages do not prove execution |
 | C++ | CMake build and CTest | Counts per-test `Passed` records; aggregate pass percentages do not prove execution |
 
-C and C++ are separate language identifiers in configuration. JavaScript and TypeScript share the same project plan; TypeScript type checking does not replace running tests. The Node built-in test-runner fallback uses its JUnit reporter and requires Node.js 18.15 or later. Polyguard passes only the test-file paths found in its pre-execution snapshot, rather than allowing Node to recursively discover files in generated or pruned directories. TypeScript test files (`.ts`, `.cts`, and `.mts`) additionally require a Node release with built-in type stripping enabled by default (Node 22.18+ or 23.6+; earlier 22.x releases need `--experimental-strip-types`, which Polyguard does not pass). When a supported runner dependency is declared, Polyguard invokes that runner's CLI and parses its recognized success summary. Project-defined npm `test` scripts are never treated as test-execution evidence.
+C and C++ are separate language identifiers in configuration. JavaScript and TypeScript share the same project plan; TypeScript type checking does not replace running tests. The Node built-in test-runner fallback uses its JUnit reporter and requires Node.js 18.15 or later (the published 0.5.2 package declares `>=18`; the tighter floor applies from the next release). Polyguard passes only the test-file paths found in its pre-execution snapshot, rather than allowing Node to recursively discover files in generated or pruned directories. TypeScript test files (`.ts`, `.cts`, and `.mts`) additionally require a Node release with built-in type stripping enabled by default (Node 22.18+ or 23.6+; earlier 22.x releases need `--experimental-strip-types`, which Polyguard does not pass). When a supported runner dependency is declared, Polyguard invokes that runner's CLI and parses its recognized success summary. Project-defined npm `test` scripts are never treated as test-execution evidence.
 
 ### Monorepos and workspaces
 
@@ -113,7 +113,7 @@ Configuration fields:
 A language check returns PASS only when:
 1. The project and required test suite are detected.
 2. Every required command completes successfully.
-3. The exact built-in command plan for the detected project ran; custom commands cannot establish PASS.
+3. The exact built-in command plan for the detected project ran (the table above is simplified; the runner adds flags such as pytest's `-o addopts= -p no:cacheprovider` and explicit test paths, Cargo `--workspace`, Maven/Gradle `-B`, and a C# `--results-directory`); custom commands cannot establish PASS.
 4. A built-in runner summary or a freshly generated native structured test report proves that at least one test passed.
 5. No command failure or timeout occurs.
 
@@ -121,14 +121,14 @@ A zero-test run, an all-skipped suite, an output with no recognized success summ
 
 ## Integration tests
 
-The repository includes disposable real-project fixtures for all eleven supported language identifiers, including real Java/JUnit, C#/.NET, PHP/PHPUnit, and SwiftPM/Swift Testing projects. The suite also covers mixed-language and native-workspace monorepos. Run:
+The repository includes disposable real-project fixtures for all eleven supported language identifiers, including real Java/JUnit, C#/.NET, PHP/PHPUnit, and SwiftPM/Swift Testing projects. The suite also covers mixed-language monorepos and a real Cargo workspace fixture (Maven/Gradle/npm-workspace/.NET-solution coalescing is covered by unit tests). Run:
 
 ```bash
 python -m pip install -e ".[test]"
 python -m pytest -q
 ```
 
-Integration fixtures are created in temporary directories and run through Polyguard's actual project discovery and command execution path. All required local toolchains must be installed; missing toolchains make the corresponding integration tests fail rather than skip. The repository-wide pytest hook also fails the session if any test is skipped. The native-integration CI job verifies toolchain availability and runs the complete fixture suite. The CI workflow also runs runner tests on Linux, Windows, and macOS, plus a dedicated SwiftPM fixture on macOS.
+Integration fixtures are created in temporary directories and run through Polyguard's actual project discovery and command execution path. All required local toolchains must be installed; missing toolchains make the corresponding integration tests fail rather than skip. The repository-wide pytest hook also fails the session if any test is skipped. The native-integration CI job verifies toolchain availability and runs the complete fixture suite. The CI workflow also runs platform-smoke runner tests (`tests/test_runner.py`) on Linux, Windows, and macOS, while the full suite runs on Linux, plus a dedicated SwiftPM fixture on macOS.
 
 ## AI coding-agent skill
 
