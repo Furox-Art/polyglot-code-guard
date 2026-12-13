@@ -74,6 +74,8 @@ def _skip_if_maven_unreachable(report: dict, language: str) -> None:
     if language != "java":
         return
     for result in report.get("results", []):
+        if result.get("status") == "PASS":
+            continue
         output = str(result.get("output", ""))
         for marker in _MAVEN_NETWORK_FAILURE_MARKERS:
             if marker in output:
