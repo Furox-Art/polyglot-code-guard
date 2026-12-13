@@ -62,6 +62,20 @@ _MAVEN_NETWORK_FAILURE_MARKERS = (
 )
 
 
+def _retry_once_on_maven_transfer_failure(report: dict, language: str, root: Path) -> dict:
+    """One immediate retry: Maven downloads resume from the local repo, so a
+    transient transfer failure often succeeds on the second run."""
+    if language != "java":
+        return report
+    for result in report.get("results", []):
+        if result.get("status") == "PASS":
+            continue
+        output = str(result.get("output", ""))
+        if any(marker in output for marker in _MAVEN_NETWORK_FAILURE_MARKERS):
+            return run_checks(root, timeout=240)
+    return report
+
+
 def _skip_if_maven_unreachable(report: dict, language: str) -> None:
     """Skip java fixtures only when Maven Central is unreachable.
 
@@ -315,7 +329,7 @@ def test_real_toolchain_fixture_passes(tmp_path: Path, language: str, request: p
     _make_project(tmp_path, language)
     php_template = request.getfixturevalue("php_fixture_dependencies") if language == "php" else None
     _prepare_external_fixture_dependencies(tmp_path, language, php_template)
-    report = run_checks(tmp_path, timeout=240)
+    report = _retry_once_on_maven_transfer_failure(run_checks(tmp_path, timeout=240), language, tmp_path)
     _skip_if_maven_unreachable(report, language)
     assert report["status"] == "PASS", json.dumps(report, indent=2)
     assert len(report["results"]) == 1
@@ -331,7 +345,7 @@ def test_real_toolchain_fixture_fails_on_assertion(
     _make_project(tmp_path, language, failing=True)
     php_template = request.getfixturevalue("php_fixture_dependencies") if language == "php" else None
     _prepare_external_fixture_dependencies(tmp_path, language, php_template)
-    report = run_checks(tmp_path, timeout=240)
+    report = _retry_once_on_maven_transfer_failure(run_checks(tmp_path, timeout=240), language, tmp_path)
     _skip_if_maven_unreachable(report, language)
     assert report["status"] == "FAIL", json.dumps(report, indent=2)
     result = report["results"][0]
