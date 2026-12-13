@@ -2215,15 +2215,9 @@ def test_run_checks_independent_roots_run_and_keep_sorted_order(tmp_path: Path) 
     for name in ("alpha", "beta"):
         project = tmp_path / name
         project.mkdir()
-        (project / "pyproject.toml").write_text(
-            "[project]\nname='x'\nversion='0.1.0'\n", encoding="utf-8"
-        )
-        (project / "app.py").write_text(
-            "def add(a, b):\n    return a + b\n", encoding="utf-8"
-        )
-        (project / "test_app.py").write_text(
-            "def test_add():\n    assert 1 + 1 == 2\n", encoding="utf-8"
-        )
+        (project / "pyproject.toml").write_text("[project]\nname='x'\nversion='0.1.0'\n", encoding="utf-8")
+        (project / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+        (project / "test_app.py").write_text("def test_add():\n    assert 1 + 1 == 2\n", encoding="utf-8")
     report = run_checks(tmp_path)
     roots = [item["project_root"] for item in report["results"]]
     assert roots == sorted(roots)
