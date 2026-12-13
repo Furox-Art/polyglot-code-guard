@@ -1016,11 +1016,12 @@ def _files_for_unit(
         for other in units
         if other.root != unit.root and other.language == unit.language and _is_within(other.root, unit.root)
     }
+    unit_root_resolved = unit.root.resolve()
     return [
         path
         for path in files
         if _is_within(path, unit.root)
-        and _is_within(path.resolve(), unit.root.resolve())
+        and _is_within(path.resolve(), unit_root_resolved)
         and not any(_is_within(path, nested) for nested in nested_roots)
     ]
 
