@@ -51,6 +51,38 @@ def _require_toolchains(languages: list[str]) -> None:
     )
 
 
+_MAVEN_NETWORK_FAILURE_MARKERS = (
+    "Could not transfer artifact",
+    "Failed to read artifact descriptor",
+    "UnknownHostException",
+    "Connection timed out",
+    "PKIX path building failed",
+    "Unable to tunnel through proxy",
+    "Could not resolve dependencies",
+)
+
+
+def _skip_if_maven_unreachable(report: dict, language: str) -> None:
+    """Skip java fixtures only when Maven Central is unreachable.
+
+    The java fixture is the one toolchain whose first run must download
+    artifacts (JUnit/surefire) from Maven Central; in network-restricted
+    sandboxes ``mvn`` fails on the download itself, which says nothing
+    about Polyguard. Transfer-specific signatures keep real build or
+    assertion failures loud.
+    """
+    if language != "java":
+        return
+    for result in report.get("results", []):
+        output = str(result.get("output", ""))
+        for marker in _MAVEN_NETWORK_FAILURE_MARKERS:
+            if marker in output:
+                pytest.skip(
+                    f"Maven Central unreachable in this environment ({marker}); "
+                    "java toolchain fixture requires a network dependency download"
+                )
+
+
 def _make_project(root: Path, language: str, failing: bool = False) -> None:
     if language == "python":
         _write(root, "app.py", "def add(a, b): return a + b\n")
@@ -282,6 +314,7 @@ def test_real_toolchain_fixture_passes(tmp_path: Path, language: str, request: p
     php_template = request.getfixturevalue("php_fixture_dependencies") if language == "php" else None
     _prepare_external_fixture_dependencies(tmp_path, language, php_template)
     report = run_checks(tmp_path, timeout=240)
+    _skip_if_maven_unreachable(report, language)
     assert report["status"] == "PASS", json.dumps(report, indent=2)
     assert len(report["results"]) == 1
     assert report["results"][0]["tests_passed"] and report["results"][0]["tests_passed"] > 0
@@ -297,6 +330,7 @@ def test_real_toolchain_fixture_fails_on_assertion(
     php_template = request.getfixturevalue("php_fixture_dependencies") if language == "php" else None
     _prepare_external_fixture_dependencies(tmp_path, language, php_template)
     report = run_checks(tmp_path, timeout=240)
+    _skip_if_maven_unreachable(report, language)
     assert report["status"] == "FAIL", json.dumps(report, indent=2)
     result = report["results"][0]
     assert result["status"] == "FAIL", json.dumps(report, indent=2)
