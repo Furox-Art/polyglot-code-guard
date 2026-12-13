@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import Path, PureWindowsPath
 from threading import Thread
-from typing import Any, Iterable
+from typing import Any, Iterable, cast
 
 import tomllib
 
@@ -1858,7 +1858,8 @@ def _run_checks(
 
     results: list[CheckResult] = []
     all_files = _project_files(root)
-    for unit in units:
+
+    def _run_unit(unit: ProjectUnit) -> CheckResult:
         language = unit.language
         unit_files = _files_for_unit(root, unit, units, all_files)
         node_test_files = _node_test_file_paths(unit.root, unit_files) if language == "javascript" else set()
@@ -1879,96 +1880,78 @@ def _run_checks(
             has_tests = _has_test(unit_files, language, unit.root)
             test_reason = "No test suite was detected; fail-closed policy rejects untested code."
         if not has_tests:
-            results.append(
-                CheckResult(
-                    language,
-                    "FAIL",
-                    commands,
-                    2,
-                    0.0,
-                    test_reason,
-                    project_root=project_root,
-                )
+            return CheckResult(
+                language,
+                "FAIL",
+                commands,
+                2,
+                0.0,
+                test_reason,
+                project_root=project_root,
             )
-            continue
 
         if not commands:
-            results.append(
-                CheckResult(
-                    language,
-                    "FAIL",
-                    [],
-                    2,
-                    0.0,
-                    "Language was required by configuration but no check commands were provided.",
-                    project_root=project_root,
-                )
+            return CheckResult(
+                language,
+                "FAIL",
+                [],
+                2,
+                0.0,
+                "Language was required by configuration but no check commands were provided.",
+                project_root=project_root,
             )
-            continue
 
         if language == "rust" and not custom_commands and _cargo_runner_configured(unit.root):
             # A configured cargo runner replaces the test binary: its
             # stdout is not evidence any test ran (forged PASS vector).
-            results.append(
-                CheckResult(
-                    language,
-                    "FAIL",
-                    commands,
-                    2,
-                    0.0,
-                    "Cargo runner configuration is not accepted: remove target runner settings from Cargo config.",
-                    project_root=project_root,
-                )
+            return CheckResult(
+                language,
+                "FAIL",
+                commands,
+                2,
+                0.0,
+                "Cargo runner configuration is not accepted: remove target runner settings from Cargo config.",
+                project_root=project_root,
             )
-            continue
 
         if language == "rust" and not custom_commands and _cargo_harness_disabled(unit.root):
             # A harness=false target prints whatever it wants: libtest-shaped
             # stdout from it is not evidence any test ran (forged PASS vector).
-            results.append(
-                CheckResult(
-                    language,
-                    "FAIL",
-                    commands,
-                    2,
-                    0.0,
-                    "Cargo test target with harness = false is not accepted: remove harness = false from Cargo.toml test/bench targets.",
-                    project_root=project_root,
-                )
+            return CheckResult(
+                language,
+                "FAIL",
+                commands,
+                2,
+                0.0,
+                "Cargo test target with harness = false is not accepted: remove harness = false from Cargo.toml test/bench targets.",
+                project_root=project_root,
             )
-            continue
 
         if language == "java" and not custom_commands and _java_wrapper_untrusted(unit.root):
             # A project wrapper script controls its own stdout and report
             # files; without wrapper integrity its "evidence" can be forged.
-            results.append(
-                CheckResult(
-                    language,
-                    "FAIL",
-                    commands,
-                    2,
-                    0.0,
-                    "Java wrapper script failed integrity checks (wrapper jar invocation or distribution SHA-256 pin missing): its output is not accepted as test evidence.",
-                    project_root=project_root,
-                )
+            return CheckResult(
+                language,
+                "FAIL",
+                commands,
+                2,
+                0.0,
+                "Java wrapper script failed integrity checks (wrapper jar invocation or distribution SHA-256 pin missing): its output is not accepted as test evidence.",
+                project_root=project_root,
             )
-            continue
 
         try:
             _prepare_result_area(unit.root, language)
         except OSError as exc:
-            results.append(
-                CheckResult(
-                    language,
-                    "FAIL",
-                    commands,
-                    126,
-                    0.0,
-                    f"Could not prepare Polyguard result directory: {exc}",
-                    project_root=project_root,
-                )
+            return CheckResult(
+                language,
+                "FAIL",
+                commands,
+                126,
+                0.0,
+                f"Could not prepare Polyguard result directory: {exc}",
+                project_root=project_root,
             )
-            continue
 
         report_baseline = _snapshot_native_reports(language, unit.root)
         started = time.monotonic()
@@ -2109,7 +2092,43 @@ def _run_checks(
             execution_evidence=execution_evidence,
             project_root=project_root,
         )
-        results.append(check_result)
+        return check_result
+
+    # Units sharing a root run sequentially (in-root commands interact), and
+    # so do units whose roots nest inside each other (shared lockfiles and
+    # target directories); only independent roots run in parallel. Results
+    # are re-ordered to the sorted unit order regardless of completion.
+    by_root: dict[Path, list[tuple[int, ProjectUnit]]] = {}
+    for position, unit in enumerate(units):
+        by_root.setdefault(unit.root, []).append((position, unit))
+    groups: list[list[tuple[int, ProjectUnit]]] = []
+    for root_key, group in by_root.items():
+        for existing in groups:
+            if any(
+                _is_within(root_key, other_unit.root) or _is_within(other_unit.root, root_key)
+                for _pos, other_unit in existing
+            ):
+                existing.extend(group)
+                break
+        else:
+            groups.append(list(group))
+    ordered: list[CheckResult | None] = [None] * len(units)
+    if len(groups) <= 1:
+        for position, unit in enumerate(units):
+            ordered[position] = _run_unit(unit)
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _run_group(
+            group: list[tuple[int, ProjectUnit]],
+        ) -> list[tuple[int, CheckResult]]:
+            return [(position, _run_unit(unit)) for position, unit in group]
+
+        with ThreadPoolExecutor(max_workers=min(4, len(groups))) as pool:
+            for group_results in pool.map(_run_group, groups):
+                for position, result in group_results:
+                    ordered[position] = result
+    results = cast(list[CheckResult], ordered)
 
     status = "PASS" if results and all(item.status == "PASS" for item in results) else "FAIL"
     return {"status": status, "root": str(root), "results": [asdict(item) for item in results]}
