@@ -105,6 +105,9 @@ DEFAULT_SUCCESS_PATTERNS = {
     "swift": [
         r"\bExecuted\s+(\d+)\s+tests?,\s+with\s+0\s+failures?\b",
         r"(?m)^.*Test run with (\d+) tests? in \d+ suites? passed\b",
+        # Swift 6.1+ Testing summary drops the suite segment:
+        # "Test run with 1 test passed after 0.001 seconds."
+        r"(?m)^.*Test run with (\d+) tests? passed\b",
     ],
     # CTest's aggregate "100% tests passed" summary also appears when every
     # test is skipped via SKIP_RETURN_CODE. Count only per-test Passed records.

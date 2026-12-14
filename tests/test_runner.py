@@ -298,6 +298,14 @@ def test_ruby_evidence_rejects_skipped_only_suite() -> None:
     assert _execution_evidence("ruby", mixed_skipped)[0] is None
 
 
+def test_swift_evidence_accepts_swift_testing_summary_formats() -> None:
+    assert _execution_evidence("swift", "Executed 2 tests, with 0 failures")[0] == 2
+    assert _execution_evidence("swift", "Test run with 1 test in 1 suite passed.")[0] == 1
+    assert _execution_evidence("swift", "Test run with 3 tests passed after 0.012 seconds.")[0] == 3
+    mixed = "Test run with 3 tests passed after 0.012 seconds. 1 test skipped."
+    assert _execution_evidence("swift", mixed)[0] is None
+
+
 @pytest.mark.parametrize(
     ("language", "output"),
     [
