@@ -39,7 +39,20 @@ TOOLCHAIN_REQUIREMENTS = {
 
 def _missing_toolchains(languages: list[str]) -> list[str]:
     required = sorted({tool for language in languages for tool in TOOLCHAIN_REQUIREMENTS[language]})
-    return [tool for tool in required if shutil.which(tool) is None]
+    missing = [tool for tool in required if shutil.which(tool) is None]
+    if "dotnet" in required and "dotnet" not in missing:
+        # A runtime-only dotnet host passes shutil.which("dotnet") but
+        # cannot build the C# fixture; require an installed SDK.
+        probe = subprocess.run(
+            ["dotnet", "--list-sdks"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if probe.returncode != 0 or not probe.stdout.strip():
+            missing.append("dotnet")
+    return sorted(missing)
 
 
 def _require_toolchains(languages: list[str]) -> None:
