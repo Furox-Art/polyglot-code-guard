@@ -34,7 +34,10 @@ jobs:
           tools: composer:v2
           coverage: none
       - name: Install package and test dependencies
-        run: python -m pip install -e ".[test]" build twine
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install -c constraints.txt pytest pytest-cov build twine
       - name: Run all tests with 100% line and branch coverage
         run: python -m pytest -q --cov=polyguard --cov-branch --cov-report=term-missing --cov-fail-under=100
       - name: Build distributions
@@ -54,7 +57,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install package and test dependencies
-        run: python -m pip install -e ".[test]"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install -c constraints.txt pytest pytest-cov
       - name: Run cross-platform runner tests
         run: python -m pytest -q tests/test_runner.py
 
@@ -72,7 +78,10 @@ jobs:
       - name: Show Swift toolchain
         run: swift --version
       - name: Install package and test dependencies
-        run: python -m pip install -e ".[test]"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install -c constraints.txt pytest pytest-cov
       - name: Run real SwiftPM fixtures
         run: python -m pytest -q tests/integration/test_toolchain_fixtures.py -k swift
 
@@ -124,7 +133,10 @@ jobs:
           node --version
           ruby --version
       - name: Install package and test dependencies
-        run: python -m pip install -e ".[test]"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install -c constraints.txt pytest pytest-cov
       - name: Run all real compiler and test-runner fixtures
         run: python -m pytest -q tests/integration/test_toolchain_fixtures.py
 
